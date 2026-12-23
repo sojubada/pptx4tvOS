@@ -1,4 +1,4 @@
-# pptx4tvOS 0.1.0 — 첫 릴리즈
+# pptx4tvOS 0.1.0 — 첫 릴리즈 (메모 기능 포함)
 
 ## 들어간 것
 
@@ -7,6 +7,7 @@
 | 개체 옮기기·크기, 글 고치기, 도형·글상자·슬라이드 넣기, 앞뒤 순서, 발표하기(F5) | `App/Core/Presentation.swift`, `App/UI/{SlideViewController,SlideCanvas}.swift`, `rust/slidecore` |
 | 이 기기·WebDAV·FTP 열기와 안전 저장(.bak) | `Shared/Remote/{FileStore,RemoteClients,WebDAVClient}.swift` |
 | 키보드(한글 두벌식)·X1 마우스·리모컨 | `Shared/Input/`, `Shared/UI/EditorViewController.swift` |
+| 메모 달기·답글·고치기·지우기, 목록 | `App/Core/SlideMemos.swift`, `Shared/UI/MemoPanel.swift` |
 | 복구본·저장 검증·진단 | `Shared/UI/EditorViewController.swift`, `Shared/Diag/` |
 
 ## 시뮬레이터에서 확인한 것 (tvOS 16.4)
@@ -20,6 +21,8 @@
 - [ ] X1 마우스 중계기 연결
 - [ ] 실제 NAS 의 WebDAV·FTP 열기와 저장
 - [ ] 실제 발표 자료: 그림·도형 빠짐, 글 줄바꿈 차이
+
+- [ ] 메모: 애플TV에서 단 메모·답글이 PC 오피스에서 메모로 보이는지, PC 에서 단 메모가 애플TV에서 보이는지 (LibreOffice·python 으로만 확인했고 실제 MS 오피스로는 확인하지 못함)
 
 ## 문제가 생기면
 
