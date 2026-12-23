@@ -58,6 +58,7 @@ final class SlideViewController: EditorViewController {
     override func memosChanged(_ l: [MemoThread]) { placeMemos() }
     override var memoHere: String? { active.flatMap { a in canvas.memos.contains { $0.id == a } ? a : nil } ?? canvas.memos.first?.id }
     override var memoTarget: String? { "\(index + 1)번 슬라이드" + (selection.map { "   ·   \(shapes[$0].title) " + shapes[$0].text.prefix(70) } ?? "") }
+    override func memoPin() -> () -> Void { let i = index, k = selection; return { if self.index != i { self.show(i) }; self.selection = k.flatMap { self.shapes.indices.contains($0) ? $0 : nil } } }
     override func memoGo(_ id: String) {
         guard let p = Presentation.spot(id), deck.slides.indices.contains(p.slide) else { return }
         active = id
