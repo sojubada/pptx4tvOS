@@ -29,7 +29,7 @@ final class SlideViewController: EditorViewController {
         DiagLog.info(.parse, "deck", detail: "slides=\(deck.slides.count) w=\(Int(deck.width)) h=\(Int(deck.height))")
         show(0)
     }
-    override var preferredFocusEnvironments: [UIFocusEnvironment] { inTools ? super.preferredFocusEnvironments : [canvas] }
+    override var preferredFocusEnvironments: [UIFocusEnvironment] { inTools || inMemos ? super.preferredFocusEnvironments : [canvas] }
 
     // MARK: 그리기
 
@@ -47,8 +47,33 @@ final class SlideViewController: EditorViewController {
         canvas.shapes = shapes; canvas.draft = nil
         selection = path.flatMap { p in shapes.firstIndex { $0.path == p } }
         strip.count = deck.slides.count; strip.current = index
-        render(); refresh()
+        placeMemos(); render(); refresh()
     }
+
+    // MARK: 메모
+
+    private var active: String?
+    private func placeMemos() { canvas.memos = deck.memos(index).map { ("\(index)|\($0.id)", $0.x, $0.y, $0.items.count, $0.done) }; canvas.activeMemo = memoHere }
+    override func loadMemos() -> [MemoThread] { deck.memoThreads() }
+    override func memosChanged(_ l: [MemoThread]) { placeMemos() }
+    override var memoHere: String? { active.flatMap { a in canvas.memos.contains { $0.id == a } ? a : nil } ?? canvas.memos.first?.id }
+    override var memoTarget: String? { "\(index + 1)번 슬라이드" + (selection.map { "   ·   \(shapes[$0].title) " + shapes[$0].text.prefix(70) } ?? "") }
+    override func memoGo(_ id: String) {
+        guard let p = Presentation.spot(id), deck.slides.indices.contains(p.slide) else { return }
+        active = id
+        if p.slide != index { show(p.slide) } else { canvas.activeMemo = memoHere; refresh() }
+    }
+    private func memoDone() { shapes = deck.shapes(index); canvas.shapes = shapes; placeMemos() }
+    override func memoAdd(_ text: String, author: String) throws {
+        let s = selection.map { shapes[$0].path }.flatMap { $0.count == 1 ? $0 : nil }, had = Set(deck.memos(index).map(\.id))
+        try deck.addMemo(index, text, author: author, shape: s)
+        active = deck.memos(index).first { !had.contains($0.id) }.map { "\(index)|\($0.id)" }; memoDone()
+    }
+    override func memoReply(_ thread: String, _ text: String, author: String) throws { if let p = Presentation.spot(thread) { try deck.addMemo(p.slide, text, author: author, parent: p.memo); memoDone() } }
+    override func memoEdit(_ thread: String, _ item: String, _ text: String) throws { if let p = Presentation.spot(thread) { try deck.setMemo(p.slide, item, text); memoDone() } }
+    override func memoDelete(_ thread: String, _ item: String) throws { if let p = Presentation.spot(thread) { try deck.setMemo(p.slide, item, nil); memoDone() } }
+    override func memoResolve(_ thread: String, _ on: Bool) throws { if let p = Presentation.spot(thread) { try deck.resolveMemo(p.slide, p.memo, on); memoDone() } }
+
     private var wanted = ""
     private func render() {
         guard canvas.bounds.width > 0, canvas.zoom > 0 else { return }
@@ -215,6 +240,7 @@ final class SlideViewController: EditorViewController {
             Tool(id: "color", icon: "ic.ch.color", title: "글자 색", run: w { $0.pickColor(fill: false) }),
             align(.left, "ic.pa.alignl", "왼쪽 정렬"), align(.center, "ic.pa.alignc", "가운데 정렬"), align(.right, "ic.pa.alignr", "오른쪽 정렬"),
             Tool(id: "bullet", icon: "ic.pa.bullet", title: "글머리표", isOn: on { $0.style?.1.bullet != nil }, run: w { s in s.apply(ParaPatch(list: s.style?.1.bullet == nil ? .bullet : ListKind.none)) }), .gap,
+        ] + memoTools + [.gap,
             Tool(id: "fill", icon: "ic.ob.fill", title: "도형 색", run: w { $0.pickColor(fill: true) }),
             Tool(id: "order", icon: "ic.ob.order", title: "개체: 앞뒤·복제·지우기", run: w { $0.shapeMenu() }),
             Tool(id: "close", icon: "ic.fl.close", title: "닫기", run: w { $0.askClose() }),
@@ -254,6 +280,7 @@ final class SlideViewController: EditorViewController {
         if i > 0 { l.append(("앞으로 옮기기", { self.attempt { self.changed(try self.deck.moveSlide(i, by: -1)) } })) }
         if i < n - 1 { l.append(("뒤로 옮기기", { self.attempt { self.changed(try self.deck.moveSlide(i, by: 1)) } })) }
         if n > 1 { l.append(("이 슬라이드 지우기", { self.attempt { try self.deck.deleteSlide(i); self.changed(min(i, self.deck.slides.count - 1)) } })) }
+        l += memoMenuItems
         choose("\(i + 1)번 슬라이드", nil, l)
     }
     private func newSlide() { commitEditing(); attempt { changed(try deck.addSlide(after: index)); if let k = shapes.firstIndex(where: { $0.editable }) { selection = k } } }
@@ -263,6 +290,7 @@ final class SlideViewController: EditorViewController {
         let s = shapes[k], p = s.path
         var l: [(String, () -> Void)] = []
         if s.editable { l.append(("글 고치기", { self.edit(self.target(k)) })) }
+        l += memoMenuItems
         if p.count == 1 {
             l += [("방향키로 옮기기", { self.canvas.moving = true; self.refresh() }), ("크게", { self.scale(1.1) }), ("작게", { self.scale(1 / 1.1) }),
                   ("맨 앞으로", { self.attempt { let q = try self.deck.reorder(self.index, p, front: true); self.changed(self.index, select: q) } }),
@@ -424,7 +452,7 @@ final class SlideViewController: EditorViewController {
             guard let k = selection else { return slideMenu() }
             let s = shapes[k]
             if s.kind == .text {
-                choose(s.title, nil, [("글 고치기", { self.remoteText(k) }), ("옮기기", { self.canvas.moving = true; self.refresh() }), ("크게", { self.scale(1.1) }), ("작게", { self.scale(1 / 1.1) }), ("지우기", { self.remove() }), ("도구 막대", { self.setTools(true) })])
+                choose(s.title, nil, [("글 고치기", { self.remoteText(k) }), ("옮기기", { self.canvas.moving = true; self.refresh() }), ("크게", { self.scale(1.1) }), ("작게", { self.scale(1 / 1.1) }), ("지우기", { self.remove() })] + memoMenuItems + [("도구 막대", { self.setTools(true) })])
             } else { shapeMenu() }
         default: break
         }
@@ -453,6 +481,7 @@ final class SlideViewController: EditorViewController {
             if e.box.frame.contains(c) { e.view.pointerDown(canvas.convert(c, to: e.view)); return }
             commitEditing()
         }
+        if let id = canvas.memo(at: c) { memoGo(id); showMemos(true); return }
         let at = canvas.toSlide(c)
         if let g = canvas.grip(at: c), let k = selection, shapes[k].path.count == 1 { drag = (g, at, shapes[k].frame); return }
         // 위에 있는 것부터. 묶음은 통째로 고르고, 두 번 누르면 안의 글을 고친다.

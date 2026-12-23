@@ -194,6 +194,12 @@ final class Presentation {
         counter += 1; revision = counter
         reload()
     }
+    /// 메모처럼 다른 파일에서 꾸러미를 고칠 때.
+    func editMemos(at slide: Int, _ f: (inout OfficePackage) throws -> Void) throws {
+        var p = package
+        try f(&p)
+        try edit(at: slide) { package = p }
+    }
     /// 되돌리고 그때 보던 슬라이드 번호를 돌려준다.
     func undo(current: Int) -> Int? {
         guard let (p, s, r) = undoStack.popLast() else { return nil }
@@ -573,8 +579,8 @@ final class Presentation {
             // 목록에서 먼저 뺀 뒤에 관계와 부분을 지운다.
             try writeOrder(&d, l, kids)
             if let rid = gone.prefixedAttr("id") { try package.removeRel(mainPart, id: rid) }
-            let notes = package.related(part, "notesSlide")
-            for x in [part, notes].compactMap({ $0 }) {
+            let notes = package.related(part, "notesSlide"), memo = package.related(part, "comments")
+            for x in [part, notes, memo].compactMap({ $0 }) {
                 package.zip.remove(x); package.zip.remove(OfficePackage.relsPath(x)); try package.setContentType(x, nil)
             }
         }
@@ -610,7 +616,7 @@ final class Presentation {
                 for u in "\(i)\u{1}\(s.path)\(s.text)\(Int(s.frame.x))\(Int(s.frame.y))\(Int(s.frame.w))\(Int(s.frame.h))".utf8 { h = (h ^ UInt64(u)) &* 1099511628211 }
             }
         }
-        return "슬라이드 \(p.slides.count) 개체 \(n) 지문 \(String(h, radix: 16))"
+        return "슬라이드 \(p.slides.count) 개체 \(n) 지문 \(String(h, radix: 16)) \(MemoText.digest(p.memoThreads()))"
     }
 }
 

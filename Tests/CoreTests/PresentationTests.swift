@@ -78,4 +78,47 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(p.shapes(0).filter { $0.path.count == 1 }.count, before + src.count)
         let data = p.serialized(); try out("pasted.pptx", data); _ = try Presentation.digest(data)
     }
+
+    func memoRound(_ p: Presentation, _ name: String) throws {
+        let before = p.serialized(), had = p.memoThreads().count
+        let sh = p.shapes(0)[0].path
+        try p.addMemo(0, "제목을 더 짧게\n둘째 줄 <&>", author: "홍길동", shape: sh)
+        let id = p.memos(0).last!.id
+        try p.addMemo(0, "줄였습니다", author: "Kim Lee", parent: id)
+        try p.addMemo(0, "좋습니다", author: "홍길동", parent: id)
+        try p.addMemo(1, "여기 그림 필요", author: "Kim Lee")
+        XCTAssertEqual(p.memoThreads().count, had + 2)
+        XCTAssertEqual(p.memos(0).last!.items.map(\.text), ["제목을 더 짧게\n둘째 줄 <&>", "줄였습니다", "좋습니다"]); XCTAssertEqual(p.memos(0).last!.items.map(\.author), ["홍길동", "Kim Lee", "홍길동"])
+        let d = p.serialized(); try out(name, d)
+        let r = try Presentation(data: d)
+        XCTAssertEqual(try Presentation.digest(d), try Presentation.digest(r.serialized())); XCTAssertEqual(MemoText.digest(r.memoThreads()), MemoText.digest(p.memoThreads()))
+        let t = r.memos(0).last!
+        try r.setMemo(0, t.items[1].id, "고친 답글"); XCTAssertEqual(r.memos(0).last!.items[1].text, "고친 답글")
+        try r.setMemo(0, t.items[2].id, nil); XCTAssertEqual(r.memos(0).last!.items.count, 2)
+        if r.usesModernMemos { try r.resolveMemo(0, t.id, true); XCTAssertTrue(r.memos(0).last!.done) }
+        try out("2-" + name, r.serialized())
+        try r.setMemo(0, t.id, nil); try r.setMemo(1, r.memos(1).last!.id, nil)
+        XCTAssertEqual(r.memoThreads().count, had)
+        _ = try r.duplicateSlide(0); XCTAssertEqual(r.memos(1).count, 0)
+        for _ in 0..<4 { XCTAssertNotNil(p.undo(current: 0)) }
+        XCTAssertEqual(p.serialized(), before)
+        XCTAssertThrowsError(try p.addMemo(0, "x", author: "a", parent: "9:9")); XCTAssertFalse(p.canUndo)
+    }
+    func testMemosClassic() throws { try memoRound(open(), "memo.pptx") }
+    func testMemosModern() throws {
+        // Microsoft 365 가 쓰는 새 형식이 든 문서를 흉내 낸다.
+        var k = try OfficePackage(data: Data(contentsOf: fixtures.appendingPathComponent("1-sample.pptx")))
+        let ns = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p188=\"http://schemas.microsoft.com/office/powerpoint/2018/8/main\""
+        try k.zip.write("ppt/authors.xml", Data("<p188:authorLst \(ns)><p188:author id=\"{11111111-1111-1111-1111-111111111111}\" name=\"Office User\" initials=\"OU\" userId=\"u\" providerId=\"AD\"/></p188:authorLst>".utf8))
+        try k.addRel("ppt/presentation.xml", type: "http://schemas.microsoft.com/office/2018/10/relationships/authors", target: "ppt/authors.xml")
+        try k.setContentType("ppt/authors.xml", "application/vnd.ms-powerpoint.authors+xml")
+        let slide = Presentation.firstSlide(k)
+        try k.zip.write("ppt/comments/modernComment_100_0.xml", Data("<p188:cmLst \(ns)><p188:cm id=\"{22222222-2222-2222-2222-222222222222}\" authorId=\"{11111111-1111-1111-1111-111111111111}\" created=\"2026-12-01T01:02:03.456\"><pc:sldMkLst xmlns:pc=\"http://schemas.microsoft.com/office/powerpoint/2013/main/command\"><pc:docMk/><pc:sldMk cId=\"0\" sldId=\"256\"/></pc:sldMkLst><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"ko-KR\"/><a:t>오피스에서 단 메모</a:t></a:r></a:p></p188:txBody></p188:cm></p188:cmLst>".utf8))
+        try k.addRel(slide, type: "http://schemas.microsoft.com/office/2018/10/relationships/comments", target: "ppt/comments/modernComment_100_0.xml")
+        try k.setContentType("ppt/comments/modernComment_100_0.xml", "application/vnd.ms-powerpoint.comments+xml")
+        let p = try Presentation(data: k.zip.serialized())
+        XCTAssertTrue(p.usesModernMemos); XCTAssertEqual(p.memos(0).first?.items[0].text, "오피스에서 단 메모"); XCTAssertEqual(p.memos(0).first?.items[0].author, "Office User")
+        try memoRound(p, "memo-modern.pptx")
+    }
 }
+extension Presentation { static func firstSlide(_ k: OfficePackage) -> String { try! Presentation(data: k.zip.serialized()).slides[0] } }

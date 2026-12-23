@@ -1,3 +1,4 @@
+import zipfile
 import os, sys
 from pptx import Presentation
 o = sys.argv[1]
@@ -16,3 +17,5 @@ ck("원본은 그대로", lambda: len(t(f"{o}/files/1-sample.pptx")) == 3)
 ck("WebDAV 덮어쓰기", lambda: "dav-ok" in t(f"{o}/dav/문서/원격 시험.pptx")[0][0] and os.path.exists(f"{o}/dav/문서/원격 시험.pptx.bak"))
 ck("FTP 덮어쓰기", lambda: "ftp-ok" in t(f"{o}/ftp/문서/원격 시험.pptx")[0][0] and os.path.exists(f"{o}/ftp/문서/원격 시험.pptx.bak"))
 ck("새 문서", lambda: t(f"{o}/files/새로 만든 문서.pptx")[0][0] == "hello new\nsecond")
+M = f"{o}/files/3-memo (편집).pptx"
+ck("메모와 답글", lambda: (lambda x: "의견\n둘째 줄" in x and "답글" in x and "여기 그림 필요" in x and x.count("parentCm") == 1)("".join(zipfile.ZipFile(M).read(n).decode() for n in zipfile.ZipFile(M).namelist() if n.startswith("ppt/comments/"))))

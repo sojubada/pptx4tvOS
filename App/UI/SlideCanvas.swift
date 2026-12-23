@@ -9,6 +9,14 @@ final class SlideCanvas: UIView {
     var selected: Int? { didSet { overlay.setNeedsDisplay() } }
     /// 끌고 있는 동안의 임시 자리.
     var draft: Box? { didSet { overlay.setNeedsDisplay() } }
+    /// 메모 말풍선.
+    var memos: [(id: String, x: Double, y: Double, count: Int, done: Bool)] = [] { didSet { overlay.setNeedsDisplay() } }
+    var activeMemo: String? { didSet { overlay.setNeedsDisplay() } }
+    private func bubble(_ m: (id: String, x: Double, y: Double, count: Int, done: Bool)) -> CGRect {
+        let p = page
+        return CGRect(x: min(max(p.minX + 2, p.minX + CGFloat(m.x) * zoom), p.maxX - 50), y: min(max(p.minY + 2, p.minY + CGFloat(m.y) * zoom), p.maxY - 44), width: 48, height: 36)
+    }
+    func memo(at q: CGPoint) -> String? { memos.last { bubble($0).insetBy(dx: -4, dy: -6).contains(q) }?.id }
     var moving = false { didSet { overlay.setNeedsDisplay() } }
     private let paper = CALayer()
     let overlay = Overlay()
@@ -60,6 +68,20 @@ final class SlideCanvas: UIView {
         return grips(r).first { hypot($0.1.x - q.x, $0.1.y - q.y) < 22 }?.0
     }
 
+    private func drawMemos(_ c: CGContext) {
+        for m in memos {
+            let r = bubble(m), on = m.id == activeMemo
+            c.saveGState()
+            c.setShadow(offset: CGSize(width: 0, height: 2), blur: 6, color: UIColor.black.withAlphaComponent(0.45).cgColor)
+            c.setFillColor(Theme.rgb(m.done ? 0x9A9AA5 : on ? 0xE4572E : 0xFFB300).cgColor)
+            c.addPath(UIBezierPath(roundedRect: r, cornerRadius: 9).cgPath)
+            c.move(to: CGPoint(x: r.minX + 9, y: r.maxY - 2)); c.addLine(to: CGPoint(x: r.minX + 9, y: r.maxY + 10)); c.addLine(to: CGPoint(x: r.minX + 22, y: r.maxY - 2)); c.closePath()
+            c.fillPath(); c.restoreGState()
+            let t = "\(m.count)" as NSString, a: [NSAttributedString.Key: Any] = [.font: Theme.font(23, .heavy), .foregroundColor: on ? UIColor.white : Theme.ink], z = t.size(withAttributes: a)
+            t.draw(at: CGPoint(x: r.midX - z.width / 2, y: r.midY - z.height / 2), withAttributes: a)
+        }
+    }
+
     fileprivate func drawOverlay(_ c: CGContext) {
         // 빈 자리(제목을 입력하세요 등)는 점선으로 알려 준다.
         for (i, s) in shapes.enumerated() where s.placeholder != nil && s.text.isEmpty && s.kind == .text && i != selected && s.path.count == 1 {
@@ -67,6 +89,7 @@ final class SlideCanvas: UIView {
             c.setStrokeColor(UIColor(white: 0.55, alpha: 0.9).cgColor); c.setLineWidth(2); c.setLineDash(phase: 0, lengths: [8, 6]); c.stroke(r); c.setLineDash(phase: 0, lengths: [])
             (s.title as NSString).draw(at: CGPoint(x: r.minX + 14, y: r.minY + 10), withAttributes: [.font: Theme.font(26, .semibold), .foregroundColor: UIColor(white: 0.5, alpha: 1)])
         }
+        defer { drawMemos(c) }
         guard let k = selected, shapes.indices.contains(k) else { return }
         let s = shapes[k], r = toView(draft ?? s.frame)
         c.saveGState()
