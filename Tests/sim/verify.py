@@ -20,3 +20,5 @@ ck("새 문서", lambda: t(f"{o}/files/새로 만든 문서.pptx")[0][0] == "hel
 M = f"{o}/files/3-memo (편집).pptx"
 ck("메모와 답글", lambda: (lambda x: "의견\n둘째 줄" in x and "답글" in x and "여기 그림 필요" in x and x.count("parentCm") == 1)("".join(zipfile.ZipFile(M).read(n).decode() for n in zipfile.ZipFile(M).namelist() if n.startswith("ppt/comments/"))))
 ck("목록에서 친 글자가 본문에 없음", lambda: "zzz" not in "".join(zipfile.ZipFile(M).read(n).decode() for n in zipfile.ZipFile(M).namelist() if n.startswith("ppt/slides/slide")))
+import glob
+ck("포커스 옮기기 실패 없음", lambda: not [l for f in glob.glob(f"{o}/*.log") for l in open(f, encoding="utf-8", errors="replace") if "focus not settled" in l])
