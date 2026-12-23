@@ -1,0 +1,73 @@
+until 새 문서
+shot 01-home
+tap 이 기기
+until 1-sample.pptx
+tap 1-sample
+until 1 / 3장
+wait 2
+shot 02-open
+key tab
+shot 03-select
+type  New
+key han
+type gksrmf
+key han
+shot 04-text
+key esc
+wait 1
+expect New 한글
+shot 05-after
+key esc pgdn pgdn
+wait 1.5
+expect 3 / 3장
+shot 06-slide3
+# 마우스: 둥근 상자를 끌어 옮기고, 손잡이로 키운다
+drag 560 330 700 560
+wait 1
+shot 07-moved
+dclick 700 560
+wait 0.5
+shot 08-dclick
+key ctrl+a ctrl+b ctrl+]
+key esc
+wait 1
+shot 09-bold
+rclick 700 560
+expect 맨 앞으로
+key esc
+wait 1
+key ctrl+d
+wait 1
+key del
+wait 0.8
+key f10
+wait 0.6
+shot 10-tools
+key esc
+tap 도형 넣기
+wait 0.5
+tap 타원
+wait 1
+shot 11-ellipse
+key ctrl+m
+wait 1
+expect 4 / 4장
+type wpahr
+key esc
+wait 1
+shot 12-newslide
+key pgup pgup pgup
+key f5
+wait 2
+shot 13-show
+key right
+wait 1.5
+shot 14-show2
+key esc
+wait 1.2
+key ctrl+s
+until 사본으로 저장
+tap 사본으로 저장
+until 저장했습니다
+key ctrl+w
+until 최근 문서

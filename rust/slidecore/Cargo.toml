@@ -1,0 +1,24 @@
+[package]
+name = "slidecore"
+version = "0.1.0"
+edition = "2021"
+description = "pptx 한 장을 PDF 로 그린다. sojubada/argo 의 rust/argoconv/src/slides 에서 떼어 왔다."
+
+[lib]
+name = "slidecore"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+svg2pdf = "0.13"
+pdf-writer = "0.12"
+ttf-parser = "0.25"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+roxmltree = "0.20"
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["png", "bmp", "tiff"] }
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1
+strip = true

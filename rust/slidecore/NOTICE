@@ -1,0 +1,4 @@
+slidecore
+- src/slides/*: sojubada/argo (MIT, Copyright (c) 2026 Rob (sojubada)) rust/argoconv/src/slides 에서 옮김.
+- src/fontprofile.rs: minipdf (Apache License 2.0) 벤더 사본(sojubada/argo rust/vendor/minipdf)에서 옮김.
+- src/slides/presets.xml: ECMA-376 presetShapeDefinitions.
