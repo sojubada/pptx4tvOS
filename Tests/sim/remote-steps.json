@@ -56,14 +56,15 @@
 "name": "도구 막대로",
 "press": "playPause",
 "waitFor": "[도구]",
-"focus": "*",
+"focus": "발표 시작",
 "shot": "r3-tools"
 },
 {
 "name": "도구 고르기",
 "press": "right",
 "times": 2,
-"focus": "*"
+"focus": "슬라이드",
+"shot": "r3b-tools"
 },
 {
 "name": "메뉴 단추: 문서로",

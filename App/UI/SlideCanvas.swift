@@ -12,6 +12,9 @@ final class SlideCanvas: UIView {
     var moving = false { didSet { overlay.setNeedsDisplay() } }
     private let paper = CALayer()
     let overlay = Overlay()
+    /// 무대의 크기가 정해지거나 바뀌었을 때. 안쪽 뷰의 배치는 컨트롤러의 viewDidLayoutSubviews 보다 늦게 끝난다.
+    var onResize: (() -> Void)?
+    private var laid = CGSize.zero
 
     final class Overlay: UIView {
         weak var canvas: SlideCanvas?
@@ -41,6 +44,7 @@ final class SlideCanvas: UIView {
         paper.frame = page; paper.shadowPath = CGPath(rect: CGRect(origin: .zero, size: page.size), transform: nil)
         overlay.frame = bounds
         CATransaction.commit()
+        if laid != bounds.size, zoom > 0 { laid = bounds.size; onResize?() }
     }
     func toSlide(_ p: CGPoint) -> (x: Double, y: Double) { (Double((p.x - page.minX) / zoom), Double((p.y - page.minY) / zoom)) }
     func toView(_ b: Box) -> CGRect { CGRect(x: page.minX + CGFloat(b.x) * zoom, y: page.minY + CGFloat(b.y) * zoom, width: CGFloat(b.w) * zoom, height: CGFloat(b.h) * zoom) }

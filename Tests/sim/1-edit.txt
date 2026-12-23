@@ -15,7 +15,7 @@ key han
 shot 04-text
 key esc
 wait 1
-expect New 한글
+expect New한글
 shot 05-after
 key esc pgdn pgdn
 wait 1.5
@@ -49,14 +49,30 @@ wait 0.5
 tap 타원
 wait 1
 shot 11-ellipse
+key esc
+key pgup
+wait 1
 key ctrl+m
 wait 1
-expect 4 / 4장
+expect 3 / 4장
+key han
 type wpahr
+key han
+wait 0.5
+shot 12a-typing
 key esc
 wait 1
 shot 12-newslide
-key pgup pgup pgup
+key pgdn
+wait 1
+type free
+key esc
+wait 1
+expect free
+shot 12b-free
+key ctrl+z ctrl+z
+wait 0.6
+key home
 key f5
 wait 2
 shot 13-show

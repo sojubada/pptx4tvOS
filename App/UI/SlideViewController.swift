@@ -24,16 +24,12 @@ final class SlideViewController: EditorViewController {
         ])
         canvas.slideSize = CGSize(width: deck.width, height: deck.height)
         strip.aspect = CGFloat(deck.height / deck.width)
+        canvas.onResize = { [weak self] in self?.render(); self?.placeEditor() }
         strip.want = { [weak self] i in self?.thumb(i) }
         DiagLog.info(.parse, "deck", detail: "slides=\(deck.slides.count) w=\(Int(deck.width)) h=\(Int(deck.height))")
         show(0)
     }
     override var preferredFocusEnvironments: [UIFocusEnvironment] { inTools ? super.preferredFocusEnvironments : [canvas] }
-    private var drawn = CGSize.zero
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        if canvas.bounds.size != drawn, canvas.bounds.width > 0 { drawn = canvas.bounds.size; render() }
-    }
 
     // MARK: 그리기
 
@@ -55,7 +51,7 @@ final class SlideViewController: EditorViewController {
     }
     private var wanted = ""
     private func render() {
-        guard canvas.bounds.width > 0 else { return }
+        guard canvas.bounds.width > 0, canvas.zoom > 0 else { return }
         let k = key(index), data = bytes(), i = index, px = Int(canvas.page.width * UIScreen.main.scale)
         wanted = k
         SlideEngine.page({ data }, index: i, key: k) { [weak self] page in
@@ -135,7 +131,9 @@ final class SlideViewController: EditorViewController {
         let col = m.currentStyle.color ?? 0, lum = (Double(col >> 16 & 255) * 0.3 + Double(col >> 8 & 255) * 0.59 + Double(col & 255) * 0.11) / 255
         let z = canvas.zoom, wide = max(frame.w, 160)
         let v = FlowView(model: m, geometry: .init(width: CGFloat(wide), height: nil, insets: UIEdgeInsets(top: 4, left: 7, bottom: 4, right: 7)), style: .box, labels: { d.labels($0) })
-        v.paper = lum > 0.6 ? Theme.rgb(0x3A2E2A) : .white
+        let look = deck.look(index, target)
+        v.paper = look.fill.map { Theme.rgb($0) } ?? (lum > 0.6 ? Theme.rgb(0x3A2E2A) : .white)
+        editAnchor = look.anchor
         v.zoom = z
         let box = UIView()
         box.backgroundColor = v.paper; box.layer.cornerRadius = 6; box.layer.borderWidth = 4; box.layer.borderColor = Theme.rgb(0xE4572E).cgColor; box.clipsToBounds = true
@@ -147,7 +145,7 @@ final class SlideViewController: EditorViewController {
         v.onMove = { [weak self] in self?.placeEditor(); self?.refresh() }
         placeEditor(); refresh()
     }
-    private var editFrame = Box()
+    private var editFrame = Box(), editAnchor = "t"
     private var placing = false
     private func placeEditor() {
         guard let e = editor, !placing else { return }
@@ -155,7 +153,8 @@ final class SlideViewController: EditorViewController {
         let r = canvas.toView(editFrame), h = min(canvas.bounds.height - 8, max(r.height, e.view.layout.size.height * e.view.zoom)), w = max(r.width, 160 * e.view.zoom)
         let y = min(max(4, r.minY), canvas.bounds.height - h - 4), x = min(max(4, r.minX), max(4, canvas.bounds.width - w - 4))
         e.box.frame = CGRect(x: x, y: y, width: w, height: h)
-        e.view.frame = CGRect(x: 0, y: 0, width: w, height: h)
+        let room = max(0, h - e.view.layout.size.height * e.view.zoom), top = editAnchor == "ctr" ? room / 2 : editAnchor == "b" ? room : 0
+        e.view.frame = CGRect(x: 0, y: top, width: w, height: h - top)
     }
     override func commitEditing() {
         guard let e = editor else { return }
@@ -362,7 +361,12 @@ final class SlideViewController: EditorViewController {
         }
         if KeyboardProfileStore.shared.isHangulToggle(code) { Self.hangul.toggle(); toast(Self.hangul ? "한글" : "영문"); return true }
         // 개체를 고르고 글자를 치면 바로 글을 고친다.
-        if KeyInput.latin(code, shift: sh) != nil, let s = selection, let t = target(s) { edit(t); return editor?.view.handleKey(code, shift: sh, alt: false, shortcut: false) ?? false }
+        if KeyInput.latin(code, shift: sh) != nil {
+            // 고른 것이 없으면 빈 제목·본문 자리부터, 그것도 없으면 새 글상자에 친다.
+            if selection == nil { if let e = shapes.firstIndex(where: { $0.placeholder != nil && $0.editable && $0.text.isEmpty }) { selection = e } else { add(.textBox); return editor?.view.handleKey(code, shift: sh, alt: false, shortcut: false) ?? false } }
+            guard let s = selection, let t = target(s) else { return false }
+            edit(t); return editor?.view.handleKey(code, shift: sh, alt: false, shortcut: false) ?? false
+        }
         return false
     }
     private var copied: (slide: Int, path: [Int])?

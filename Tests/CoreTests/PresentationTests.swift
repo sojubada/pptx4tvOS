@@ -66,4 +66,16 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(p.serialized(), try open().serialized())
         try p.deleteSlide(0); try p.deleteSlide(0); XCTAssertThrowsError(try p.deleteSlide(0))
     }
+    func testLookAndPasteAcrossSlides() throws {
+        let p = try open()
+        XCTAssertEqual(p.look(0, .shape(p.shapes(0)[0].path)).anchor, "ctr")
+        let r = try p.add(1, .rect); try p.setFill(1, r, 0x3366CC)
+        let l = p.look(1, .shape(r)); XCTAssertEqual(l.fill, 0x3366CC); XCTAssertEqual(l.anchor, "ctr")
+        XCTAssertNil(p.look(1, .shape(try p.add(1, .textBox))).fill)
+        // 3번 장의 개체(그림·차트 포함)를 1번 장에 붙인다.
+        let before = p.shapes(0).filter { $0.path.count == 1 }.count, src = p.shapes(2).filter { $0.path.count == 1 }
+        for x in src { _ = try p.insert(0, p.node(2, x.path)!, from: 2) }
+        XCTAssertEqual(p.shapes(0).filter { $0.path.count == 1 }.count, before + src.count)
+        let data = p.serialized(); try out("pasted.pptx", data); _ = try Presentation.digest(data)
+    }
 }

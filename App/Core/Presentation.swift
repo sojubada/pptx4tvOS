@@ -392,6 +392,32 @@ final class Presentation {
             return cells.indices.contains(c) ? cells[c].child("txBody") : nil
         }
     }
+    /// 글을 고치는 동안 제자리와 같아 보이게 할 바탕색과 세로 맞춤("t"·"ctr"·"b"). 바탕이 없으면 nil.
+    func look(_ i: Int, _ t: TextTarget) -> (fill: UInt32?, anchor: String) {
+        let ctx = context(i), colors = SchemeColors(theme: ctx.theme, map: ctx.map)
+        func paint(_ n: XNode?) -> UInt32? { colors.color(in: n?.child("solidFill")) ?? colors.color(in: n?.path("gradFill", "gsLst")?.child("gs")) }
+        switch t {
+        case .shape(let p):
+            guard let n = node(i, p) else { return (nil, "t") }
+            var chain = [n]
+            if let ph = Self.props(n).ph {
+                let l = Self.match(ph, in: tree(ctx.layout))
+                chain += [l, Self.match(l.flatMap { Self.props($0).ph } ?? ph, in: tree(ctx.master))].compactMap { $0 }
+            }
+            let anchor = chain.lazy.compactMap { $0.path("txBody", "bodyPr")?.attr("anchor") }.first ?? "t"
+            for x in chain {
+                guard let sp = x.child("spPr") else { continue }
+                if sp.child("noFill") != nil { return (nil, anchor) }
+                if let c = paint(sp) { return (c, anchor) }
+            }
+            if let r = n.path("style", "fillRef"), (r.attr("idx") ?? "0") != "0" { return (colors.color(in: r), anchor) }
+            return (nil, anchor)
+        case .cell(let p, let r, let c):
+            let rows = node(i, p)?.path("graphic", "graphicData", "tbl")?.all("tr") ?? []
+            guard rows.indices.contains(r), case let cells = rows[r].all("tc"), cells.indices.contains(c) else { return (nil, "t") }
+            return (paint(cells[c].child("tcPr")), cells[c].child("tcPr")?.attr("anchor") ?? "t")
+        }
+    }
     /// 글 편집에 넘길 문단들과 말씨(서식 규칙).
     func text(_ i: Int, _ t: TextTarget) -> (blocks: [Block], dialect: DrawingDialect) {
         let ctx = context(i), a = prefixes(i).a
