@@ -1,0 +1,15 @@
+until 새 문서
+tap 이 기기
+until 2-big.pptx
+tap 2-big
+until 1 / 80장
+wait 3
+shot 01-open
+key end
+wait 2
+shot 02-end
+key tab
+type quick
+key esc
+wait 1.5
+shot 03-edited
