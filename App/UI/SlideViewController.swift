@@ -219,6 +219,10 @@ final class SlideViewController: EditorViewController {
     }
     private var styleCache: (rev: Int, slide: Int, path: [Int], style: (CharStyle, ParaStyle))?
 
+    override func printSource() -> PrintSource? {
+        SlidePrint(count: deck.slides.count, size: CGSize(width: deck.width, height: deck.height), data: bytes(), key: deck.slides.indices.map(key))
+    }
+
     // MARK: 도구
 
     override var tools: [Tool] {
@@ -244,6 +248,7 @@ final class SlideViewController: EditorViewController {
         ] + memoTools + [.gap,
             Tool(id: "fill", icon: "ic.ob.fill", title: "도형 색", run: w { $0.pickColor(fill: true) }),
             Tool(id: "order", icon: "ic.ob.order", title: "개체: 앞뒤·복제·지우기", run: w { $0.shapeMenu() }),
+            printTool,
             Tool(id: "close", icon: "ic.fl.close", title: "닫기", run: w { $0.askClose() }),
         ]
     }
