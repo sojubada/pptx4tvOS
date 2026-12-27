@@ -1,0 +1,46 @@
+# 리모컨만으로(마우스 없음): 쓸기 = 포인터, 가운데 = 누르기, 길게 = 메뉴, 누른 채 쓸기 = 끌기
+until 새 문서
+pointer off
+pointto 이 기기
+pclick
+until 1-sample.pptx
+pointto 1-sample.pptx
+pclick
+until 1 / 3장
+wait 2
+pointer off
+# 아래 끝에 닿은 뒤 다시 밀면 다음 장
+point 1100 600
+swipe 0 1400
+expect 1 / 3장
+swipe 0 700
+wait 1
+expect 2 / 3장
+shot 01-push
+key pgdn
+wait 1.5
+expect 3 / 3장
+# 개체 고르기 → 끌어 옮기기
+point 560 330
+pclick
+wait 0.5
+expect ×
+shot 02-select
+pdrag 140 200
+wait 1
+shot 03-moved
+phold
+expect 맨 앞으로
+wait 0.5
+pointto 취소
+shot 04-menu
+pclick
+wait 1
+pointto 발표 시작
+pclick
+wait 2
+pointer off
+shot 05-show
+key esc
+wait 1.2
+expect 장

@@ -538,6 +538,7 @@ final class SlideViewController: EditorViewController {
         if editor != nil { return }
         if strip.frame.contains(p) { strip.scroll(CGFloat(-n) * 120) } else { show(index - (n > 0 ? 1 : -1)) }
     }
+    override var contentPushStep: CGFloat { 450 }      // 한 칸이 한 장이라 넉넉히
     override func contentSecondary(_ p: CGPoint) {
         commitEditing()
         let c = stage.convert(p, to: canvas), at = canvas.toSlide(c)
@@ -603,6 +604,7 @@ final class ShowViewController: UIViewController, KeyCommandTarget, PointerConte
         return true
     }
     func pointerContentContains(_ p: CGPoint) -> Bool { true }
+    var pointerPushStep: CGFloat { 450 }
     func pointerDown(at p: CGPoint) { go(index + 1) }
     func pointerDrag(to p: CGPoint) {}
     func pointerUp(at p: CGPoint) {}
