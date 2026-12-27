@@ -32,7 +32,8 @@ shot 03-moved
 phold
 expect 맨 앞으로
 wait 0.5
-pointto 취소
+# 이 메뉴는 길어서 취소는 아래로 넘겨야 보인다
+pointto 맨 앞으로
 shot 04-menu
 pclick
 wait 1
