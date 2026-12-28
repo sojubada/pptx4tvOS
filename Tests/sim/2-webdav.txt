@@ -23,6 +23,7 @@ until 원격 시험.pptx
 shot 03-list
 tap 원격 시험
 until 1 / 3장
+wait 1.2
 key tab
 type  dav-ok
 key esc
