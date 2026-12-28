@@ -20,6 +20,12 @@
 | 모든 기능 창·색 고르기 | `Shared/UI/CommandSheet.swift` |
 | 기능 시험 연결 | `Shared/App/TestPort.swift`, `Shared/App/Autopilot.swift` |
 
+## 시험
+
+공개판 v0.1.0-32. 시뮬레이터(tvOS 16.4) 전체 시험 WebDAV 덮어쓰기 1건만 빼고 모두 통과. 기능 목록의 자동 시험 102개 모두 통과([실행 52260798608](https://github.com/sojubada/pptx4tvOS/actions/runs/52260798608)). 그 1건은 문서가 열리는 0.5초 안에 대본이 키를 눌러 개체를 고르지 못한 것(저장과 .bak 은 제대로 됨)이라 대본만 고치고 같은 앱 코드로 공개했다. 리모컨 시험(XCUITest)도 통과.
+
+**실제 애플TV, 실제 마이크로소프트 오피스에서는 아직 확인하지 못했다.** 저장한 파일은 python 라이브러리와 LibreOffice 로 열어 보았다.
+
 ## 기기에서 볼 것
 
 - [ ] 실제 발표 파일에서 애니메이션이 끊기지 않는지(한 장에 움직이는 개체 30개까지 따로 움직임)
@@ -34,4 +40,3 @@
 - 코드 되돌리기: 이 판의 커밋을 되돌리면 된다. 기능 시험 연결만 빼려면 진단 화면의 단추 줄과 `TestPort.swift` 를 지운다
 - 로그: `command | 이름 … ms=`(된 일) · `command refused | 이름 — 까닭`(못 한 일) · `test port | on/off/wrong pin`
 - 발표 로그: `show slide | n= layers= clicks= trans= ms=` · `show step | n= step= effects= sec=`. layers 가 1이면 그 장에서 읽어 낸 애니메이션이 없는 것이다
-
