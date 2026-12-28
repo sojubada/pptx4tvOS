@@ -2,15 +2,34 @@ import UIKit
 
 /// 발표 편집 화면 — 왼쪽 슬라이드 띠, 가운데 무대. 개체를 고르고, 끌고, 두 번 눌러 글을 고친다.
 final class SlideViewController: EditorViewController {
-    private let deck: Presentation
-    private let canvas = SlideCanvas(frame: .zero), strip = SlideStrip(frame: .zero)
-    private var index = 0
-    private var shapes: [SlideShape] = []
-    private var selection: Int? { didSet { canvas.selected = selection; canvas.moving = false; refresh() } }
-    private var editor: (view: FlowView, model: TextEditorModel, target: TextTarget, dialect: DrawingDialect, box: UIView)?
-    private var clip: XNode?
-    private var snapshot: (rev: Int, data: Data)?
-    private static var hangul = false
+    let deck: Presentation
+    let canvas = SlideCanvas(frame: .zero), strip = SlideStrip(frame: .zero)
+    var index = 0
+    var shapes: [SlideShape] = []
+    var selection: Int? { didSet { canvas.selected = selection; canvas.moving = false; if selection == nil { more = []; canvas.more = [] }; refresh() } }
+    /// 함께 고른 개체들(Shift 를 누르고 누르거나, 선택 창에서).
+    var more: [Int] = []
+    var brush: (shape: [XNode], run: XNode?)?
+    /// 표에서 마지막으로 만진 칸.
+    var lastCell: (path: [Int], r: Int, c: Int)?
+    var cellNow: (Int, Int) { guard let l = lastCell, let o = one, o.path == l.path else { return (0, 0) }; return (min(l.r, max(0, o.rows.count - 1)), min(l.c, max(0, o.cols.count - 1))) }
+    weak var sorter: SorterViewController?
+    override var commands: [CommandGroup] { slideCommands }
+    override var exports: [(title: String, ext: String, make: () throws -> Data)] { slideExports }
+    /// 글 일부를 고른 채로 ‘모든 기능’을 열 수 있게, 여기서는 글 고치기를 끝내지 않는다.
+    override var keepsEditing: Bool { editor != nil }
+    override var docInfo: DocInfo? { get { DocInfo.read(deck.package) } set { if let i = newValue { attempt { try deck.edit(at: index) { try i.write(&deck.package) } } } } }
+    override var inspections: [(title: String, count: Int, clear: () -> Void)] {
+        let n = deck.slides.indices.filter { !deck.notes($0).isEmpty }, h = deck.slides.indices.filter { deck.isHidden($0) }
+        return [("메모", deck.memoThreads().count, { for t in self.deck.memoThreads() { if let i = t.items.first { try? self.memoDelete(t.id, i.id) } } }), ("슬라이드 노트", n.count, { self.attempt { try self.deck.edit(at: self.index) { for i in n { try self.deck.setNotes(i, "") } } }; self.changed(self.index) }),
+                ("숨긴 슬라이드", h.count, { self.attempt { for i in h.reversed() where self.deck.slides.count > 1 { try self.deck.deleteSlide(i) } }; self.changed(0) })]
+    }
+    override func testGo(_ p: String) -> Bool { testPlace(p) }
+    override func testValue(_ p: String) -> String? { testText(p) }
+    var editor: (view: FlowView, model: TextEditorModel, target: TextTarget, dialect: DrawingDialect, box: UIView)?
+    var clip: XNode?
+    var snapshot: (rev: Int, data: Data)?
+    static var hangul = false
 
     init(deck: Presentation, ref: DocumentRef) { self.deck = deck; super.init(ref: ref) }
     required init?(coder: NSCoder) { fatalError("쓰지 않음") }
@@ -33,18 +52,20 @@ final class SlideViewController: EditorViewController {
 
     // MARK: 그리기
 
-    private func bytes() -> Data {
+    func bytes() -> Data {
         if let s = snapshot, s.rev == deck.revision { return s.data }
         let d = deck.serialized(); snapshot = (deck.revision, d); return d
     }
-    private func key(_ i: Int) -> String {
+    func key(_ i: Int) -> String {
         let p = deck.slides[i]
         return "\(ObjectIdentifier(deck).hashValue)|\(p)|\(deck.package.zip.entries.first { $0.name == p }?.crc ?? 0)|\(i)"
     }
-    private func show(_ i: Int, select path: [Int]? = nil) {
+    func show(_ i: Int, select path: [Int]? = nil) {
         index = min(max(0, i), deck.slides.count - 1)
         shapes = deck.shapes(index)
         canvas.shapes = shapes; canvas.draft = nil
+        more = []; canvas.more = []
+        canvas.slideSize = CGSize(width: deck.width, height: deck.height); strip.aspect = CGFloat(deck.height / deck.width)
         selection = path.flatMap { p in shapes.firstIndex { $0.path == p } }
         strip.count = deck.slides.count; strip.current = index
         placeMemos(); render(); refresh()
@@ -52,8 +73,8 @@ final class SlideViewController: EditorViewController {
 
     // MARK: 메모
 
-    private var active: String?
-    private func placeMemos() { canvas.memos = deck.memos(index).map { ("\(index)|\($0.id)", $0.x, $0.y, $0.items.count, $0.done) }; canvas.activeMemo = memoHere }
+    var active: String?
+    func placeMemos() { canvas.memos = deck.memos(index).map { ("\(index)|\($0.id)", $0.x, $0.y, $0.items.count, $0.done) }; canvas.activeMemo = memoHere }
     override func loadMemos() -> [MemoThread] { deck.memoThreads() }
     override func memosChanged(_ l: [MemoThread]) { placeMemos() }
     override var memoHere: String? { active.flatMap { a in canvas.memos.contains { $0.id == a } ? a : nil } ?? canvas.memos.first?.id }
@@ -64,7 +85,7 @@ final class SlideViewController: EditorViewController {
         active = id
         if p.slide != index { show(p.slide) } else { canvas.activeMemo = memoHere; refresh() }
     }
-    private func memoDone() { shapes = deck.shapes(index); canvas.shapes = shapes; placeMemos() }
+    func memoDone() { shapes = deck.shapes(index); canvas.shapes = shapes; placeMemos() }
     override func memoAdd(_ text: String, author: String) throws {
         let s = selection.map { shapes[$0].path }.flatMap { $0.count == 1 ? $0 : nil }, had = Set(deck.memos(index).map(\.id))
         try deck.addMemo(index, text, author: author, shape: s)
@@ -75,21 +96,21 @@ final class SlideViewController: EditorViewController {
     override func memoDelete(_ thread: String, _ item: String) throws { if let p = Presentation.spot(thread) { try deck.setMemo(p.slide, item, nil); memoDone() } }
     override func memoResolve(_ thread: String, _ on: Bool) throws { if let p = Presentation.spot(thread) { try deck.resolveMemo(p.slide, p.memo, on); memoDone() } }
 
-    private var wanted = ""
-    private func render() {
+    var wanted = ""
+    func render() {
         guard canvas.bounds.width > 0, canvas.zoom > 0 else { return }
-        let k = key(index), data = bytes(), i = index, px = Int(canvas.page.width * UIScreen.main.scale)
+        let k = key(index), data = bytes(), i = index, px = min(5200, Int(canvas.page.width * UIScreen.main.scale))
         wanted = k
         SlideEngine.page({ data }, index: i, key: k) { [weak self] page in
             guard let self, self.wanted == k else { return }
             guard let page else { self.toast("이 슬라이드를 그리지 못했습니다"); return }
             SlideEngine.image(page, pixels: px) { img in if self.wanted == k { self.canvas.image = img } }
-            SlideEngine.image(page, pixels: 440) { img in self.strip.images[i] = img; self.thumbKeys[i] = k }
+            SlideEngine.image(page, pixels: 440) { img in self.strip.images[i] = img; self.thumbKeys[i] = k; self.sorter?.refresh() }
         }
     }
-    private var thumbKeys: [Int: String] = [:]
-    private var asked = Set<String>()
-    private func thumb(_ i: Int) {
+    var thumbKeys: [Int: String] = [:]
+    var asked = Set<String>()
+    func thumb(_ i: Int) {
         let k = key(i)
         guard !asked.contains(k) else { return }
         asked.insert(k)
@@ -97,23 +118,23 @@ final class SlideViewController: EditorViewController {
         DispatchQueue.main.async {
             SlideEngine.page({ data }, index: i, key: k) { [weak self] page in
                 guard let page else { return }
-                SlideEngine.image(page, pixels: 440) { img in guard let self, i < self.deck.slides.count, self.key(i) == k else { return }; self.strip.images[i] = img; self.thumbKeys[i] = k; self.asked.remove(k) }
+                SlideEngine.image(page, pixels: 440) { img in guard let self, i < self.deck.slides.count, self.key(i) == k else { return }; self.strip.images[i] = img; self.thumbKeys[i] = k; self.asked.remove(k); self.sorter?.refresh() }
             }
         }
     }
     /// 고친 뒤: 장 수나 내용이 달라진 작은 그림을 버리고 다시 그린다.
-    private func changed(_ i: Int, select path: [Int]? = nil) {
+    func changed(_ i: Int, select path: [Int]? = nil) {
         strip.images = strip.images.filter { k, _ in k < deck.slides.count && thumbKeys[k] == key(k) }
         asked = []
         show(i, select: path)
     }
-    private func attempt(_ f: () throws -> Void) { do { try f() } catch { message("고치지 못했습니다", error.localizedDescription) } }
+    func attempt(_ f: () throws -> Void) { do { try f() } catch { message("고치지 못했습니다", error.localizedDescription) } }
 
     // MARK: 상태
 
     override var statusText: String {
         let s = selection.map { shapes[$0] }
-        return "\(index + 1) / \(deck.slides.count)장" + (s.map { "   ·   \($0.title)   ·   \(Int($0.frame.w))×\(Int($0.frame.h))" + (canvas.moving ? "   ·   방향키로 옮기기, 가운데 = 끝" : "") } ?? "   ·   개체 \(shapes.filter { $0.path.count == 1 }.count)개")
+        return "\(index + 1) / \(deck.slides.count)장" + (deck.isHidden(index) ? " (숨김)" : "") + (s.map { "   ·   \($0.title)   ·   \(Int($0.frame.w))×\(Int($0.frame.h))" + (canvas.moving ? "   ·   방향키로 옮기기, 가운데 = 끝" : "") + (more.isEmpty ? "" : "   ·   함께 고른 개체 \(more.count + 1)개") } ?? "   ·   개체 \(shapes.filter { $0.path.count == 1 }.count)개")
     }
     override var statusRightText: String { editor.map { ($0.model.hangulMode ? "가 한글" : "A 영문") + "   ·   글 고치는 중 (Esc = 끝)" } ?? "" }
     override var isDirty: Bool { deck.isDirty || (editor?.model.isDirty ?? false) }
@@ -129,7 +150,7 @@ final class SlideViewController: EditorViewController {
 
     // MARK: 글 고치기
 
-    private func target(_ k: Int, at p: (x: Double, y: Double)? = nil) -> (TextTarget, Box)? {
+    func target(_ k: Int, at p: (x: Double, y: Double)? = nil) -> (TextTarget, Box)? {
         let s = shapes[k]
         guard s.editable else { return nil }
         guard s.kind == .table else { return (.shape(s.path), s.frame) }
@@ -142,13 +163,13 @@ final class SlideViewController: EditorViewController {
         guard s.rows.indices.contains(r), s.cols.indices.contains(c) else { return nil }
         return (.cell(s.path, r, c), Box(x: x, y: y, w: s.cols[c] * kx, h: s.rows[r] * ky))
     }
-    private func cellTarget(_ k: Int, _ r: Int, _ c: Int) -> (TextTarget, Box)? {
+    func cellTarget(_ k: Int, _ r: Int, _ c: Int) -> (TextTarget, Box)? {
         let s = shapes[k]
         let kx = s.frame.w / max(1, s.cols.reduce(0, +)), ky = s.frame.h / max(1, s.rows.reduce(0, +))
         guard s.rows.indices.contains(r), s.cols.indices.contains(c) else { return nil }
         return (.cell(s.path, r, c), Box(x: s.frame.x + s.cols.prefix(c).reduce(0, +) * kx, y: s.frame.y + s.rows.prefix(r).reduce(0, +) * ky, w: s.cols[c] * kx, h: s.rows[r] * ky))
     }
-    private func edit(_ t: (TextTarget, Box)?, all: Bool = false) {
+    func edit(_ t: (TextTarget, Box)?, all: Bool = false) {
         guard let (target, frame) = t else { return }
         commitEditing()
         let (blocks, d) = deck.text(index, target)
@@ -171,9 +192,9 @@ final class SlideViewController: EditorViewController {
         v.onMove = { [weak self] in self?.placeEditor(); self?.refresh() }
         placeEditor(); refresh()
     }
-    private var editFrame = Box(), editAnchor = "t"
-    private var placing = false
-    private func placeEditor() {
+    var editFrame = Box(), editAnchor = "t"
+    var placing = false
+    func placeEditor() {
         guard let e = editor, !placing else { return }
         placing = true; defer { placing = false }
         let r = canvas.toView(editFrame), h = min(canvas.bounds.height - 8, max(r.height, e.view.layout.size.height * e.view.zoom)), w = max(r.width, 160 * e.view.zoom)
@@ -191,16 +212,16 @@ final class SlideViewController: EditorViewController {
         switch e.target { case .shape(let p): path = p; case .cell(let p, _, _): path = p }
         if e.model.isDirty { attempt { try deck.setText(index, e.target, e.model.blocks, e.dialect) }; changed(index, select: path) } else { refresh() }
     }
-    private func apply(_ p: StylePatch) {
+    func apply(_ p: StylePatch) {
         if let e = editor { e.model.apply(p); refresh(); return }
         forText { $0.selectAll(); $0.apply(p) }
     }
-    private func apply(_ p: ParaPatch) {
+    func apply(_ p: ParaPatch) {
         if let e = editor { e.model.apply(p); refresh(); return }
         forText { $0.selectAll(); $0.apply(p) }
     }
     /// 고른 개체의 글 전체에 바로 한다.
-    private func forText(_ f: (TextEditorModel) -> Void) {
+    func forText(_ f: (TextEditorModel) -> Void) {
         guard let k = selection, shapes[k].editable, shapes[k].kind == .text else { return toast("글이 있는 개체를 먼저 고르십시오") }
         let t = TextTarget.shape(shapes[k].path), (b, d) = deck.text(index, t), m = TextEditorModel(blocks: b, dialect: d)
         f(m)
@@ -208,7 +229,7 @@ final class SlideViewController: EditorViewController {
         attempt { try deck.setText(index, t, m.blocks, d) }
         changed(index, select: shapes[k].path)
     }
-    private var style: (CharStyle, ParaStyle)? {
+    var style: (CharStyle, ParaStyle)? {
         if let e = editor { return (e.model.currentStyle, e.model.currentParaStyle) }
         guard let k = selection, shapes[k].kind == .text else { return nil }
         if let c = styleCache, c.rev == deck.revision, c.path == shapes[k].path, c.slide == index { return c.style }
@@ -217,10 +238,10 @@ final class SlideViewController: EditorViewController {
         styleCache = (deck.revision, index, shapes[k].path, s)
         return s
     }
-    private var styleCache: (rev: Int, slide: Int, path: [Int], style: (CharStyle, ParaStyle))?
+    var styleCache: (rev: Int, slide: Int, path: [Int], style: (CharStyle, ParaStyle))?
 
     override func printSource() -> PrintSource? {
-        SlidePrint(count: deck.slides.count, size: CGSize(width: deck.width, height: deck.height), data: bytes(), key: deck.slides.indices.map(key))
+        SlidePrint(notes: deck.slides.indices.map { deck.notes($0) }, count: deck.slides.count, size: CGSize(width: deck.width, height: deck.height), data: bytes(), key: deck.slides.indices.map(key))
     }
 
     // MARK: 도구
@@ -231,6 +252,7 @@ final class SlideViewController: EditorViewController {
         func align(_ a: Align, _ i: String, _ t: String) -> Tool { Tool(id: a.rawValue, icon: i, title: t, isOn: on { $0.style?.1.align == a }, run: w { $0.apply(ParaPatch(align: a)) }) }
         func size(_ d: Int) -> () -> Void { w { s in s.apply(StylePatch(size: TextSizes.step(s.style?.0.size ?? 18, d))) } }
         return [
+            allTool,
             Tool(id: "play", icon: "ic.vw.fullscreen", title: "발표 시작 (F5)", run: w { $0.play() }),
             Tool(id: "save", icon: "ic.fl.save", title: "저장", run: w { $0.save() }),
             Tool(id: "undo", icon: "ic.ed.undo", title: "되돌리기", isEnabled: on { $0.deck.canUndo || ($0.editor?.model.canUndo ?? false) }, run: w { $0.history(true) }),
@@ -252,11 +274,11 @@ final class SlideViewController: EditorViewController {
             Tool(id: "close", icon: "ic.fl.close", title: "닫기", run: w { $0.askClose() }),
         ]
     }
-    private func history(_ undo: Bool) {
+    func history(_ undo: Bool) {
         if let e = editor { _ = undo ? e.model.undo() : e.model.redo(); refresh(); return }
         if let i = undo ? deck.undo(current: index) : deck.redo(current: index) { changed(i) }
     }
-    private func add(_ k: Presentation.NewShape) {
+    func add(_ k: Presentation.NewShape) {
         commitEditing()
         attempt {
             let p = try deck.add(index, k)
@@ -264,20 +286,19 @@ final class SlideViewController: EditorViewController {
             if k == .textBox, let s = selection { edit(target(s)) }
         }
     }
-    private func pickSize() {
+    func pickSize() {
         ask("글자 크기", fields: [("크기", style.map { String(Int($0.0.size)) } ?? "18", false)]) { v in if let d = Double(v[0]), (1...400).contains(d) { self.apply(StylePatch(size: d)) } }
     }
-    private func pickColor(fill: Bool) {
+    func pickColor(fill: Bool) {
         if fill, selection == nil { return toast("도형을 먼저 고르십시오") }
-        let l: [(String, UInt32?)] = (fill ? [("채우지 않음", nil)] : []) + Theme.palette.map { ($0.0, $0.1) }
-        choose(fill ? "도형 색" : "글자 색", nil, l.map { c in (c.0, {
-            if !fill { self.apply(StylePatch(color: .some(c.1))); return }
-            guard let k = self.selection, [.text, .line].contains(self.shapes[k].kind) else { return self.toast("이 개체에는 색을 넣을 수 없습니다") }
-            let p = self.shapes[k].path
-            self.commitEditing(); self.attempt { try self.deck.setFill(self.index, p, c.1) }; self.changed(self.index, select: p)
-        }) })
+        pickTint(fill ? "도형 색" : "글자 색", none: fill ? "채우지 않음" : nil) { c in
+            if !fill { if let c { self.apply(StylePatch(color: .some(c))) }; return }
+            let i = self.index, l = self.picked.filter { [.text, .line].contains($0.kind) }.map(\.path)
+            guard !l.isEmpty else { return self.toast("이 개체에는 색을 넣을 수 없습니다") }
+            self.run("도형 색") { try self.deck.edit(at: i) { for p in l { try self.deck.setFill(i, p, c) } }; return nil }
+        }
     }
-    private func slideMenu() {
+    func slideMenu() {
         commitEditing()
         let i = index, n = deck.slides.count
         var l: [(String, () -> Void)] = [("새 슬라이드 (Ctrl+M)", { self.newSlide() }), ("다른 레이아웃으로 새 슬라이드", {
@@ -289,8 +310,8 @@ final class SlideViewController: EditorViewController {
         l += memoMenuItems
         choose("\(i + 1)번 슬라이드", nil, l)
     }
-    private func newSlide() { commitEditing(); attempt { changed(try deck.addSlide(after: index)); if let k = shapes.firstIndex(where: { $0.editable }) { selection = k } } }
-    private func shapeMenu() {
+    func newSlide() { commitEditing(); attempt { changed(try deck.addSlide(after: index)); if let k = shapes.firstIndex(where: { $0.editable }) { selection = k } } }
+    func shapeMenu() {
         commitEditing()
         guard let k = selection else { return toast("개체를 먼저 고르십시오") }
         let s = shapes[k], p = s.path
@@ -303,31 +324,36 @@ final class SlideViewController: EditorViewController {
                   ("맨 뒤로", { self.attempt { let q = try self.deck.reorder(self.index, p, front: false); self.changed(self.index, select: q) } }),
                   ("복제 (Ctrl+D)", { self.duplicate() })]
         }
-        l.append(("지우기", { self.remove() }))
+        l.append(("지우기", { self.remove() })); l.append(("모든 기능", { self.showCommands() }))
         choose(s.title, s.text.isEmpty ? nil : String(s.text.prefix(60)), l)
     }
-    private func duplicate() {
+    func duplicate() {
         guard let k = selection, shapes[k].path.count == 1 else { return }
         attempt { let q = try deck.duplicate(index, shapes[k].path); changed(index, select: q) }
     }
-    private func remove() {
+    func remove() {
         guard let k = selection else { return }
-        attempt { try deck.delete(index, shapes[k].path) }
+        attempt { if more.isEmpty { try deck.delete(index, shapes[k].path) } else { try deck.delete(index, all: picked.map(\.path)) } }
         changed(index)
     }
-    private func setFrame(_ b: Box) {
+    func setFrame(_ b: Box) {
         guard let k = selection else { return }
         let s = shapes[k]
         guard s.path.count == 1 else { return toast("묶음 안의 개체는 묶음째 옮겨 주십시오") }
         attempt { try deck.setFrame(index, s.path, b, rotation: s.rotation) }
         changed(index, select: s.path)
     }
-    private func nudge(_ dx: Double, _ dy: Double) { if let k = selection { var b = shapes[k].frame; b.x += dx; b.y += dy; let m = canvas.moving; setFrame(b); canvas.moving = m } }
-    private func resize(_ dw: Double, _ dh: Double) { if let k = selection { var b = shapes[k].frame; b.w = max(4, b.w + dw); b.h = max(4, b.h + dh); setFrame(b) } }
-    private func scale(_ f: Double) { if let k = selection { let b = shapes[k].frame; setFrame(Box(x: b.midX - b.w * f / 2, y: b.midY - b.h * f / 2, w: b.w * f, h: b.h * f)) } }
-    private func play() {
+    func nudge(_ dx: Double, _ dy: Double) {
+        if !more.isEmpty { let l = picked.filter { $0.path.count == 1 }, i = index; return run("옮기기") { try deck.edit(at: i) { for o in l { var b = o.frame; b.x += dx; b.y += dy; try deck.setFrame(i, o.path, b, rotation: o.rotation) } }; return nil } }
+        if let k = selection { var b = shapes[k].frame; b.x += dx; b.y += dy; let m = canvas.moving; setFrame(b); canvas.moving = m } }
+    func resize(_ dw: Double, _ dh: Double) { if let k = selection { var b = shapes[k].frame; b.w = max(4, b.w + dw); b.h = max(4, b.h + dh); setFrame(b) } }
+    func scale(_ f: Double) { if let k = selection { let b = shapes[k].frame; setFrame(Box(x: b.midX - b.w * f / 2, y: b.midY - b.h * f / 2, w: b.w * f, h: b.h * f)) } }
+    func play() {
         commitEditing()
-        let d = bytes(), v = ShowViewController(count: deck.slides.count, start: index, data: d, key: { [weak self] in self?.key($0) ?? "\($0)" })
+        let d = bytes(), off = Set(deck.slides.indices.filter { deck.isHidden($0) })
+        var notes: [Int: String] = [:]
+        for i in deck.slides.indices { let t = deck.notes(i); if !t.isEmpty { notes[i] = t } }
+        let v = ShowViewController(count: deck.slides.count, start: index, data: d, loops: deck.loops, hidden: off.subtracting([index]), notes: notes, key: { [weak self] in self?.key($0) ?? "\($0)" })
         v.onEnd = { [weak self] i in self?.show(i) }
         present(v, animated: true)
     }
@@ -335,7 +361,7 @@ final class SlideViewController: EditorViewController {
 
     // MARK: 키
 
-    private func cycle(_ d: Int) {
+    func cycle(_ d: Int) {
         let l = shapes.indices.filter { shapes[$0].path.count == 1 }
         guard !l.isEmpty else { return }
         let at = selection.flatMap { l.firstIndex(of: $0) }
@@ -377,7 +403,10 @@ final class SlideViewController: EditorViewController {
             case "y": history(false)
             case "m": newSlide()
             case "d": if selection != nil { duplicate() } else { attempt { changed(try deck.duplicateSlide(index)) } }
-            case "c": if let s = selection { AppClipboard.set(text: shapes[s].text); copied = (index, shapes[s].path); toast("복사했습니다") }
+            case "c": copyShape()
+            case "a": pickAll()
+            case "g": sh ? run("풀기", keep: false) { if let o = one { try deck.ungroup(index, o.path) }; return nil } : run("묶기") { try deck.group(index, picked) }
+            case "h": showCommands()
             case "x": if let s = selection { AppClipboard.set(text: shapes[s].text); clip = deck.node(index, shapes[s].path); copied = nil; remove(); toast("오려 두었습니다") }
             case "v": paste()
             case "b": apply(StylePatch(bold: !(style?.0.bold ?? false)))
@@ -403,8 +432,9 @@ final class SlideViewController: EditorViewController {
         }
         return false
     }
-    private var copied: (slide: Int, path: [Int])?
-    private func paste() {
+    func copyShape() { if let s = selection { AppClipboard.set(text: shapes[s].text); copied = (index, shapes[s].path); toast("복사했습니다") } }
+    var copied: (slide: Int, path: [Int])?
+    func paste() {
         attempt {
             if let c = copied, deck.slides.indices.contains(c.slide), let n = deck.node(c.slide, c.path) {
                 let q = c.slide == index ? try deck.duplicate(index, c.path) : try deck.insert(index, n, from: c.slide)
@@ -413,8 +443,8 @@ final class SlideViewController: EditorViewController {
             else if let t = AppClipboard.text { add(.textBox); editor?.model.paste(t) }
         }
     }
-    private var lastFind = ""
-    private func askFind() {
+    var lastFind = ""
+    func askFind() {
         ask("찾기", "모든 슬라이드의 글에서 찾습니다.", fields: [("찾을 글", lastFind, false)]) { v in
             self.lastFind = v[0]
             guard !v[0].isEmpty else { return }
@@ -464,7 +494,7 @@ final class SlideViewController: EditorViewController {
         }
     }
     /// 리모컨만으로: 문단을 고르고 시스템 입력 창에서 고친다.
-    private func remoteText(_ k: Int) {
+    func remoteText(_ k: Int) {
         let t = TextTarget.shape(shapes[k].path), (b, d) = deck.text(index, t), m = TextEditorModel(blocks: b, dialect: d), path = shapes[k].path
         let go = { (i: Int) in
             let p = m.para([i])
@@ -477,8 +507,8 @@ final class SlideViewController: EditorViewController {
         if b.count <= 1 { go(0) } else { choose("어느 줄을 고칠까요?", nil, b.indices.prefix(12).map { i in ("\(i + 1). " + String((m.para([i])?.string ?? "").prefix(30)), { go(i) }) }) }
     }
 
-    private var drag: (grip: SlideCanvas.Grip, from: (x: Double, y: Double), box: Box)?
-    private var lastDown: (time: Double, shape: [Int]) = (0, [])
+    var drag: (grip: SlideCanvas.Grip, from: (x: Double, y: Double), box: Box)?
+    var lastDown: (time: Double, shape: [Int]) = (0, [])
     override func contentDown(_ p: CGPoint) {
         let q = stage.convert(p, to: strip)
         if strip.bounds.contains(q) { commitEditing(); if let i = strip.hit(q) { show(i) }; return }
@@ -500,6 +530,9 @@ final class SlideViewController: EditorViewController {
             edit(target(leaf, at: at)); return
         }
         lastDown = (now, shapes[top].path)
+        if KeyRouter.shared.shiftDown { drag = nil; return toggle(top) }
+        if !more.isEmpty, top != selection, !more.contains(top) { more = []; canvas.more = [] }
+        if more.contains(top) { return }
         if selection != top { selection = top }
         drag = (.move, at, shapes[top].frame)
     }
@@ -536,7 +569,7 @@ final class SlideViewController: EditorViewController {
     }
     override func contentWheel(_ n: Int, _ p: CGPoint) {
         if editor != nil { return }
-        if strip.frame.contains(p) { strip.scroll(CGFloat(-n) * 120) } else { show(index - (n > 0 ? 1 : -1)) }
+        if strip.frame.contains(p) { strip.scroll(CGFloat(-n) * 120) } else if canvas.magnify > 1 { canvas.scroll(0, CGFloat(n) * 90) } else { show(index - (n > 0 ? 1 : -1)) }
     }
     override var contentPushStep: CGFloat { 450 }      // 한 칸이 한 장이라 넉넉히
     override func contentSecondary(_ p: CGPoint) {
@@ -547,67 +580,3 @@ final class SlideViewController: EditorViewController {
     }
 }
 extension SlideCanvas: AutopilotReadable { var autopilotText: String { shapes.map { "\($0.title):\($0.text)" }.joined(separator: "\n") } }
-
-/// 발표 보기 — 화면 가득 한 장씩.
-final class ShowViewController: UIViewController, KeyCommandTarget, PointerContentTarget {
-    private let count: Int, data: Data, key: (Int) -> String
-    private var index: Int
-    private let view1 = UIImageView(), hint = UILabel()
-    var onEnd: ((Int) -> Void)?
-    init(count: Int, start: Int, data: Data, key: @escaping (Int) -> String) { self.count = count; index = start; self.data = data; self.key = key; super.init(nibName: nil, bundle: nil); modalPresentationStyle = .fullScreen }
-    required init?(coder: NSCoder) { fatalError("쓰지 않음") }
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.backgroundColor = .black
-        view1.contentMode = .scaleAspectFit; view1.frame = view.bounds; view1.autoresizingMask = [.flexibleWidth, .flexibleHeight]; view.addSubview(view1)
-        hint.font = Theme.font(24, .semibold); hint.textColor = .white; hint.backgroundColor = UIColor.black.withAlphaComponent(0.6); hint.textAlignment = .center
-        hint.frame = CGRect(x: view.bounds.width / 2 - 380, y: view.bounds.height - 90, width: 760, height: 50); hint.autoresizingMask = [.flexibleTopMargin, .flexibleLeftMargin, .flexibleRightMargin]
-        view.addSubview(hint)
-        go(index)
-        UIView.animate(withDuration: 0.6, delay: 3, options: []) { self.hint.alpha = 0 }
-        DiagLog.info(.ui, "screen enter", detail: "screen=show n=\(count)")
-    }
-    private func go(_ i: Int) {
-        guard i >= 0 else { return }
-        guard i < count else { return end() }
-        index = i
-        hint.text = "\(i + 1) / \(count)   ·   ◀ ▶ 넘기기 · 메뉴 또는 Esc = 끝"
-        let d = data
-        for (n, k) in [i, i + 1].enumerated() where k < count {
-            SlideEngine.page({ d }, index: k, key: key(k)) { [weak self] p in
-                guard let self, n == 0, self.index == k, let p else { return }
-                let b = p.getBoxRect(.mediaBox), s = self.view.bounds.size, w = min(s.width, s.height * b.width / max(1, b.height))
-                SlideEngine.image(p, pixels: Int(w * UIScreen.main.scale)) { img in if self.index == k { self.view1.image = img.map { UIImage(cgImage: $0) } } }
-            }
-        }
-    }
-    private func end() { onEnd?(index); dismiss(animated: true) }
-    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        for p in presses {
-            switch p.type {
-            case .rightArrow, .downArrow, .select, .playPause: go(index + 1)
-            case .leftArrow, .upArrow: go(index - 1)
-            case .menu: end()
-            default: super.pressesBegan(presses, with: event)
-            }
-        }
-    }
-    func handleKey(code: Int, modifiers: UIKeyModifierFlags) -> Bool {
-        switch code {
-        case HIDKey.right, HIDKey.down, HIDKey.space, HIDKey.pageDown, HIDKey.returnKey: go(index + 1)
-        case HIDKey.left, HIDKey.up, HIDKey.backspace, HIDKey.pageUp: go(index - 1)
-        case HIDKey.home: go(0)
-        case HIDKey.end: go(count - 1)
-        case HIDKey.escape, HIDKey.f5: end()
-        default: return false
-        }
-        return true
-    }
-    func pointerContentContains(_ p: CGPoint) -> Bool { true }
-    var pointerPushStep: CGFloat { 450 }
-    func pointerDown(at p: CGPoint) { go(index + 1) }
-    func pointerDrag(to p: CGPoint) {}
-    func pointerUp(at p: CGPoint) {}
-    func pointerWheel(_ n: Int, at p: CGPoint) { go(index - (n > 0 ? 1 : -1)) }
-    func pointerSecondary(at p: CGPoint) -> Bool { end(); return true }
-}

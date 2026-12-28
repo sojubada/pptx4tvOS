@@ -23,10 +23,15 @@ enum AppMain {
             c.setFillColor(Theme.rgb(0xF0B090).cgColor); c.fillPath()
         },
         shortcuts: [("Tab · Shift+Tab", "다음 · 이전 개체 고르기"), ("방향키", "고른 개체 옮기기 (Shift = 조금씩)"), ("Alt + 방향키", "크기 바꾸기"), ("Enter · 글자", "고른 개체의 글 고치기"), ("Esc", "글 고치기 끝 · 고르기 풀기"),
-                    ("PageUp · PageDown", "앞 · 다음 슬라이드"), ("F5", "발표 시작"), ("⌘/Ctrl + M", "새 슬라이드"), ("⌘/Ctrl + D", "개체(없으면 슬라이드) 복제"), ("Delete", "개체 지우기"),
+                    ("PageUp · PageDown", "앞 · 다음 슬라이드"), ("F5", "발표 시작 (발표 중: 번호+Enter 이동 · P 펜 · L 레이저 · N 노트)"), ("F8 · ⌘/Ctrl + H", "모든 기능"), ("Shift + 누르기 · ⌘/Ctrl + A", "여럿 고르기 · 모두 고르기"), ("⌘/Ctrl + G", "묶기 (Shift = 풀기)"), ("⌘/Ctrl + M", "새 슬라이드"), ("⌘/Ctrl + D", "개체(없으면 슬라이드) 복제"), ("Delete", "개체 지우기"),
                     ("⌘/Ctrl + [ · ]", "글자 작게 · 크게"), ("마우스 끌기 · 두 번", "옮기기·크기 · 글 고치기")],
         open: { data, ref in
             let d = try Presentation(data: data)
             return { SlideViewController(deck: d, ref: ref) }
-        })
+        },
+        keeps: ["pptm", "ppsx", "potx"], templates: Presentation.templates.map { t in (t.0, { try t.1(blankData()) }) })
+    static func blankData() throws -> Data {
+        guard let u = Bundle.main.url(forResource: "blank", withExtension: "pptx") else { throw ZipError("빈 문서 본이 없습니다") }
+        return try Data(contentsOf: u)
+    }
 }

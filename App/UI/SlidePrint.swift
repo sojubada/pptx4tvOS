@@ -2,13 +2,14 @@ import UIKit
 
 /// 발표 자료의 인쇄. 슬라이드는 엔진이 준 PDF 를 그대로 앉히므로 글자가 또렷하다.
 final class SlidePrint: PrintSource {
-    var choices = [PrintChoice(id: "per", icon: "ic.pg.twopage", title: "한 장에", items: ["슬라이드 1장", "슬라이드 2장", "슬라이드 4장", "슬라이드 6장"], at: 0)]
+    var choices = [PrintChoice(id: "per", icon: "ic.pg.twopage", title: "한 장에", items: ["슬라이드 1장", "슬라이드 2장", "슬라이드 4장", "슬라이드 6장", "슬라이드와 노트"], at: 0)]
     let wanted: CGSize? = nil
-    private let count: Int, size: CGSize, data: Data, key: [String]
+    private let count: Int, size: CGSize, data: Data, key: [String], notes: [String]
 
-    init(count: Int, size: CGSize, data: Data, key: [String]) { self.count = count; self.size = size; self.data = data; self.key = key }
+    init(notes: [String], count: Int, size: CGSize, data: Data, key: [String]) { self.notes = notes; self.count = count; self.size = size; self.data = data; self.key = key }
 
     func plan(_ paper: PrintPaper) -> () throws -> [PrintPage] {
+        if choices[0].at == 4 { return notePages(paper) }
         let per = [1, 2, 4, 6][choices[0].at], (count, size, data, key) = (self.count, self.size, self.data, self.key)
         return {
             // 가로 슬라이드: 1·4장은 가로 종이, 2·6장은 세로 종이에 놓으면 가장 크다. 세로 슬라이드는 반대.
@@ -35,6 +36,19 @@ final class SlidePrint: PrintSource {
                     }
                 }
             }
+        }
+    }
+    /// 위에는 슬라이드, 아래에는 노트.
+    private func notePages(_ paper: PrintPaper) -> () throws -> [PrintPage] {
+        let (count, size, data, key, notes) = (self.count, self.size, self.data, self.key, self.notes)
+        return {
+            let sheet = CGSize(width: paper.width, height: paper.height), w = sheet.width - 120, h = min(sheet.height * 0.42, w * size.height / size.width), r = CGRect(x: (sheet.width - h * size.width / size.height) / 2, y: 50, width: h * size.width / size.height, height: h)
+            return (0..<count).map { i in PrintPage(size: sheet) { c in
+                if let p = Self.slide(data, i, key[i]) { let b = p.getBoxRect(.mediaBox); c.saveGState(); c.clip(to: r); c.translateBy(x: r.minX, y: r.maxY); c.scaleBy(x: r.width / max(1, b.width), y: -r.height / max(1, b.height)); c.translateBy(x: -b.minX, y: -b.minY); c.drawPDFPage(p); c.restoreGState() }
+                c.setStrokeColor(UIColor(white: 0.6, alpha: 1).cgColor); c.setLineWidth(0.5); c.stroke(r)
+                FlowPainter.words(c, notes[i].isEmpty ? "(노트 없음)" : notes[i], CGRect(x: 60, y: r.maxY + 24, width: w, height: sheet.height - r.maxY - 74), size: 12, color: .black, center: false)
+                FlowPainter.words(c, "\(i + 1)", CGRect(x: sheet.width - 90, y: sheet.height - 40, width: 60, height: 20), size: 10, color: .darkGray, center: true)
+            } }
         }
     }
     /// 엔진은 답을 메인으로 준다. 인쇄는 뒤 스레드에서 그리므로 여기서 기다린다(메인에서 부르면 안 된다).

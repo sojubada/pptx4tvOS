@@ -52,13 +52,13 @@ enum SlideEngine {
     static func clear() { lock.lock(); pages = [:]; order = []; lock.unlock() }
 
     private static let paint = DispatchQueue(label: "slide.paint", qos: .userInitiated)
-    static func image(_ page: CGPDFPage, pixels w: Int, _ done: @escaping (CGImage?) -> Void) {
+    static func image(_ page: CGPDFPage, pixels w: Int, clear: Bool = false, _ done: @escaping (CGImage?) -> Void) {
         paint.async {
             let box = page.getBoxRect(.mediaBox)
             guard box.width > 1, box.height > 1, w > 0 else { return DispatchQueue.main.async { done(nil) } }
             let k = CGFloat(w) / box.width, h = Int((box.height * k).rounded())
-            guard let c = CGContext(data: nil, width: w, height: max(1, h), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return DispatchQueue.main.async { done(nil) } }
-            c.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            guard let c = CGContext(data: nil, width: w, height: max(1, h), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: (clear ? CGImageAlphaInfo.premultipliedLast : .noneSkipLast).rawValue) else { return DispatchQueue.main.async { done(nil) } }
+            if !clear { c.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: w, height: h)) }
             c.interpolationQuality = .high
             c.scaleBy(x: k, y: k); c.translateBy(x: -box.minX, y: -box.minY)
             c.drawPDFPage(page)

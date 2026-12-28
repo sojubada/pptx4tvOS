@@ -55,28 +55,28 @@ struct SlideShape {
 enum TextTarget: Equatable { case shape([Int]), cell([Int], Int, Int) }
 
 final class Presentation {
-    private(set) var package: OfficePackage
+    var package: OfficePackage
     let mainPart: String
-    let width: Double, height: Double
+    private(set) var width = 720.0, height = 540.0
     private(set) var slides: [String] = []
     private var undoStack: [(OfficePackage, Int, Int)] = [], redoStack: [(OfficePackage, Int, Int)] = []
     private(set) var revision = 0
-    private var counter = 0, saved = 0
-    private var cache: [String: (crc: UInt32, doc: XDocument)] = [:]
+    var counter = 0, saved = 0
+    var cache: [String: (crc: UInt32, doc: XDocument)] = [:]
     static let emu = 12700.0
+    private var nested = false
 
     init(data: Data) throws {
         package = try OfficePackage(data: data)
         guard let m = package.mainPart(), let d = package.xmlIfPresent(m), d.root.local == "presentation" else { throw ZipError("파워포인트 문서(pptx)가 아닙니다") }
         mainPart = m
-        let sz = d.root.child("sldSz")
-        width = (sz?.attr("cx").flatMap(Double.init) ?? 9_144_000) / Self.emu
-        height = (sz?.attr("cy").flatMap(Double.init) ?? 6_858_000) / Self.emu
         reload()
         guard !slides.isEmpty else { throw ZipError("슬라이드가 없는 문서입니다") }
     }
-    private func reload() {
+    func reload() {
         let rels = package.rels(mainPart)
+        let sz = doc(mainPart)?.root.child("sldSz")
+        width = (sz?.attr("cx").flatMap(Double.init) ?? 9_144_000) / Self.emu; height = (sz?.attr("cy").flatMap(Double.init) ?? 6_858_000) / Self.emu
         slides = doc(mainPart)?.root.child("sldIdLst")?.all("sldId").compactMap { $0.prefixedAttr("id").flatMap { rels[$0]?.target } } ?? []
     }
 
@@ -88,7 +88,7 @@ final class Presentation {
 
     // MARK: 부분 읽기
 
-    private func doc(_ part: String) -> XDocument? {
+    func doc(_ part: String) -> XDocument? {
         guard let e = package.zip.entries.first(where: { $0.name == part }) else { return nil }
         if let c = cache[part], c.crc == e.crc { return c.doc }
         guard let d = try? package.xml(part) else { return nil }
@@ -97,8 +97,8 @@ final class Presentation {
         return d
     }
     func layoutPart(_ slide: Int) -> String? { package.related(slides[slide], "slideLayout") }
-    private struct Context { let layout: XNode?; let master: XNode?; let theme: XNode?; let map: [String: String] }
-    private func context(_ i: Int) -> Context {
+    struct Context { let layout: XNode?; let master: XNode?; let theme: XNode?; let map: [String: String] }
+    func context(_ i: Int) -> Context {
         let lp = layoutPart(i), mp = lp.flatMap { package.related($0, "slideMaster") }
         let master = mp.flatMap { doc($0)?.root }, layout = lp.flatMap { doc($0)?.root }
         var map: [String: String] = [:]
@@ -111,12 +111,12 @@ final class Presentation {
 
     // MARK: 개체
 
-    private func tree(_ root: XNode?) -> XNode? { root?.path("cSld", "spTree") }
-    private static func props(_ n: XNode) -> (nv: XNode?, ph: XNode?) {
+    func tree(_ root: XNode?) -> XNode? { root?.path("cSld", "spTree") }
+    static func props(_ n: XNode) -> (nv: XNode?, ph: XNode?) {
         let nv = n.elements.first { $0.local.hasPrefix("nv") && $0.local.hasSuffix("Pr") }
         return (nv?.child("cNvPr"), nv?.child("nvPr")?.child("ph"))
     }
-    private static func match(_ ph: XNode, in tree: XNode?) -> XNode? {
+    static func match(_ ph: XNode, in tree: XNode?) -> XNode? {
         guard let tree else { return nil }
         let type = ph.attr("type") ?? "obj", idx = ph.attr("idx")
         let all = tree.elements.compactMap { n in props(n).ph.map { (n, $0) } }
@@ -127,8 +127,8 @@ final class Presentation {
         }
         return all.first { ($0.1.attr("type") ?? "obj") == type }?.0 ?? all.first { same($0.1.attr("type") ?? "obj") }?.0
     }
-    private static func xfrm(_ n: XNode) -> XNode? { n.child("xfrm") ?? n.path("spPr", "xfrm") ?? n.path("grpSpPr", "xfrm") }
-    private static func box(_ x: XNode?, _ o: String = "off", _ e: String = "ext") -> Box? {
+    static func xfrm(_ n: XNode) -> XNode? { n.child("xfrm") ?? n.path("spPr", "xfrm") ?? n.path("grpSpPr", "xfrm") }
+    static func box(_ x: XNode?, _ o: String = "off", _ e: String = "ext") -> Box? {
         guard let a = x?.child(o), let b = x?.child(e) else { return nil }
         func v(_ n: XNode, _ k: String) -> Double { (n.attr(k).flatMap(Double.init) ?? 0) / emu }
         return Box(x: v(a, "x"), y: v(a, "y"), w: v(b, "cx"), h: v(b, "cy"))
@@ -185,7 +185,9 @@ final class Presentation {
     // MARK: 고치기
 
     /// 고치는 일은 모두 이 문을 지난다. 되돌리기는 꾸러미 값을 통째로 들고 있다(항목 바이트는 나눠 쓴다).
-    private func edit(at slide: Int, _ f: () throws -> Void) rethrows {
+    func edit(at slide: Int, _ f: () throws -> Void) rethrows {
+        if nested { return try f() }
+        nested = true; defer { nested = false }
         let before = package
         do { try f() } catch { package = before; reload(); throw error }
         undoStack.append((before, slide, revision))
@@ -212,14 +214,14 @@ final class Presentation {
         return min(s, slides.count - 1)
     }
 
-    private static func replace(_ n: XNode, _ path: ArraySlice<Int>, _ f: (XNode) -> XNode?) -> XNode {
+    static func replace(_ n: XNode, _ path: ArraySlice<Int>, _ f: (XNode) -> XNode?) -> XNode {
         guard let k = path.first, n.children.indices.contains(k) else { return n }
         var kids = n.children
         if path.count == 1 { if let r = f(kids[k]) { kids[k] = r } else { kids.remove(at: k) } }
         else { kids[k] = replace(kids[k], path.dropFirst(), f) }
         return n.with(children: kids)
     }
-    private func writeTree(_ i: Int, _ f: (XNode) -> XNode) throws {
+    func writeTree(_ i: Int, _ f: (XNode) -> XNode) throws {
         guard var d = doc(slides[i]), let c = d.root.child("cSld"), let t = c.child("spTree") else { throw ZipError("슬라이드를 읽지 못했습니다") }
         let nc = c.with(children: c.children.map { $0 === t ? f(t) : $0 })
         d.root = d.root.with(children: d.root.children.map { $0 === c ? nc : $0 })
@@ -230,7 +232,7 @@ final class Presentation {
         for k in path { n = n.flatMap { $0.children.indices.contains(k) ? $0.children[k] : nil } }
         return n
     }
-    private func prefixes(_ i: Int) -> (p: String, a: String) {
+    func prefixes(_ i: Int) -> (p: String, a: String) {
         let d = doc(slides[i])
         return (d?.root.prefix ?? "p:", d?.prefix(forNamespaceSuffix: "drawingml/2006/main") ?? d?.prefix(forNamespaceSuffix: "drawingml/main") ?? "a:")
     }
@@ -273,12 +275,12 @@ final class Presentation {
         } }
         return [at]
     }
-    private func nextID(_ t: XNode) -> Int {
+    func nextID(_ t: XNode) -> Int {
         var m = 1
         t.walk { if $0.local == "cNvPr", let v = $0.attr("id").flatMap(Int.init) { m = max(m, v) } }
         return m + 1
     }
-    private func append(_ i: Int, _ make: @escaping (Int) -> XNode) throws -> [Int] {
+    func append(_ i: Int, _ make: @escaping (Int) -> XNode) throws -> [Int] {
         var at = 0
         try edit(at: i) { try writeTree(i) { t in
             var kids = t.children
@@ -388,7 +390,7 @@ final class Presentation {
 
     // MARK: 글
 
-    private func body(_ i: Int, _ t: TextTarget) -> XNode? {
+    func body(_ i: Int, _ t: TextTarget) -> XNode? {
         switch t {
         case .shape(let p): return node(i, p)?.child("txBody")
         case .cell(let p, let r, let c):
@@ -487,12 +489,12 @@ final class Presentation {
 
     // MARK: 슬라이드
 
-    private func freePart(_ dir: String, _ stem: String) -> String {
+    func freePart(_ dir: String, _ stem: String) -> String {
         var n = 1
         while package.zip.contains("\(dir)/\(stem)\(n).xml") { n += 1 }
         return "\(dir)/\(stem)\(n).xml"
     }
-    private func insertSlide(part: String, after i: Int) throws {
+    func insertSlide(part: String, after i: Int) throws {
         try package.setContentType(part, "application/vnd.openxmlformats-officedocument.presentationml.slide+xml")
         let rid = try package.addRel(mainPart, type: "slide", target: part)
         guard var d = doc(mainPart), let l = d.root.child("sldIdLst") else { throw ZipError("슬라이드 목록이 없습니다") }
@@ -502,7 +504,7 @@ final class Presentation {
         kids.insert(XNode(d.root.prefix + "sldId", [("id", String(id)), (r + "id", rid)]), at: min(i + 1, kids.count))
         try writeOrder(&d, l, kids)
     }
-    private func writeOrder(_ d: inout XDocument, _ list: XNode, _ kids: [XNode]) throws {
+    func writeOrder(_ d: inout XDocument, _ list: XNode, _ kids: [XNode]) throws {
         let nl = list.with(children: kids)
         let order = kids.compactMap { $0.attrs.first { $0.name == "id" }?.value }
         d.root = d.root.with(children: d.root.children.map { c in
@@ -512,7 +514,7 @@ final class Presentation {
         try package.zip.write(mainPart, d.data())
     }
     /// 구역(section) 목록을 새 순서에 맞춘다. 없어진 슬라이드가 남아 있으면 파워포인트가 복구하겠다고 묻는다.
-    private static func sections(_ ext: XNode, _ order: [String]) -> XNode {
+    static func sections(_ ext: XNode, _ order: [String]) -> XNode {
         guard let sl = ext.first(where: { $0.local == "sectionLst" }) else { return ext }
         let secs = sl.all("section")
         guard !secs.isEmpty else { return ext }
@@ -673,6 +675,11 @@ final class DrawingDialect: TextDialect, EndMarkMaking {
         if let v = r.attr("i") { s.italic = v == "1" || v == "true" }
         if let v = r.attr("u") { s.underline = v != "none" }
         if let v = r.attr("strike") { s.strike = v != "noStrike" }
+        if let v = r.attr("spc").flatMap(Double.init) { s.spacing = v / 100 }
+        if let v = r.attr("cap") { s.caps = v == "all" ? 1 : v == "small" ? 2 : 0 }
+        if let v = r.attr("u") { s.underlineKind = v == "dbl" ? "double" : v == "heavy" ? "thick" : v.hasPrefix("dot") ? "dotted" : v.hasPrefix("dash") ? "dash" : v.hasPrefix("wav") ? "wave" : "single" }
+        if let c = colors.color(in: r.child("highlight")) { s.highlight = c }
+        if r.child("hlinkClick") != nil { s.link = true; s.underline = true }
         if let v = r.attr("baseline").flatMap(Int.init) { s.vert = v > 0 ? 1 : v < 0 ? -1 : 0 }
         if let c = colors.color(in: r.child("solidFill")) { s.color = c }
         if let f = (r.child("ea") ?? r.child("latin"))?.attr("typeface"), !f.hasPrefix("+") { s.font = f }
@@ -685,7 +692,8 @@ final class DrawingDialect: TextDialect, EndMarkMaking {
         case "l": s.align = .left
         case "ctr": s.align = .center
         case "r": s.align = .right
-        case "just", "dist": s.align = .justify
+        case "just": s.align = .justify
+        case "dist": s.align = .distribute
         default: break
         }
         if let v = p.attr("marL").flatMap(Double.init) { s.left = v / 12700 }
@@ -714,9 +722,19 @@ final class DrawingDialect: TextDialect, EndMarkMaking {
         return s
     }
 
+    static let rOrder = ["ln", "noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill", "effectLst", "effectDag", "highlight", "uLnTx", "uLn", "uFillTx", "uFill", "latin", "ea", "cs", "sym", "hlinkClick", "hlinkMouseOver", "rtl", "extLst"]
     private static let pOrder = ["lnSpc", "spcBef", "spcAft", "buClrTx", "buClr", "buSzTx", "buSzPct", "buSzPts", "buFontTx", "buFont", "buNone", "buAutoNum", "buChar", "buBlip", "tabLst", "defRPr", "extLst"]
     func patched(rPr: XNode?, _ p: StylePatch) -> XNode? {
-        let r = rPr?.copy() ?? XNode(a + "rPr", [("lang", "ko-KR")])
+        var r = p.clear ? XNode(a + "rPr", [("lang", rPr?.attr("lang") ?? "ko-KR")], rPr?.children.filter { $0.local.hasPrefix("hlink") } ?? []) : rPr?.copy() ?? XNode(a + "rPr", [("lang", "ko-KR")])
+        func put(_ n: String, _ x: XNode?) { r = OOXMLText.put(r, n, x, order: Self.rOrder) }
+        if let f = p.font { for n in ["latin", "ea", "cs"] { put(n, XNode(a + n, [("typeface", f)])) } }
+        if let v = p.vert { r.set("baseline", v == 0 ? nil : v > 0 ? "30000" : "-25000") }
+        if let v = p.caps { r.set("cap", v == 1 ? "all" : v == 2 ? "small" : nil) }
+        if let v = p.spacing { r.set("spc", v == 0 ? nil : String(Int((v * 100).rounded()))) }
+        if let k = p.underlineKind { r.set("u", ["double": "dbl", "thick": "heavy", "dotted": "dotted", "dash": "dash", "wave": "wavy"][k] ?? "sng") }
+        if let h = p.highlight { put("highlight", h.map { XNode(a + "highlight", [], [XNode(a + "srgbClr", [("val", Num.hex($0))])]) }) }
+        if let v = p.shadow { put("effectLst", v ? XNode(a + "effectLst", [], [XNode(a + "outerShdw", [("blurRad", "38100"), ("dist", "38100"), ("dir", "2700000"), ("algn", "tl")], [XNode(a + "srgbClr", [("val", "000000")], [XNode(a + "alpha", [("val", "43137")])])])]) : nil) }
+        if let v = p.outline { put("ln", v ? XNode(a + "ln", [("w", "9525")], [XNode(a + "solidFill", [], [XNode(a + "schemeClr", [("val", "tx1")])])]) : nil) }
         if let v = p.bold { r.set("b", v ? "1" : "0") }
         if let v = p.italic { r.set("i", v ? "1" : "0") }
         if let v = p.underline { r.set("u", v ? "sng" : "none") }
@@ -730,15 +748,30 @@ final class DrawingDialect: TextDialect, EndMarkMaking {
     }
     func patched(pPr: XNode?, _ p: ParaPatch, current: ParaStyle) -> XNode? {
         var r = pPr?.copy() ?? XNode(a + "pPr")
-        if let v = p.align { r.set("algn", ["left": "l", "center": "ctr", "right": "r", "justify": "just"][v.rawValue]) }
+        if let v = p.align { r.set("algn", ["left": "l", "center": "ctr", "right": "r", "justify": "just", "distribute": "dist"][v.rawValue]) }
         if let d = p.indentBy {
             let lv = min(8, max(0, (r.attr("lvl").flatMap(Int.init) ?? 0) + d))
             r.set("lvl", lv == 0 ? nil : String(lv)); r.set("marL", nil); r.set("indent", nil)
         }
+        func space(_ n: String, _ x: XNode) { r = OOXMLText.put(r, n, XNode(a + n, [], [x]), order: Self.pOrder) }
+        if let l = p.line {
+            switch l {
+            case .multiple(let k): space("lnSpc", XNode(a + "spcPct", [("val", String(Int((k * 100_000).rounded())))]))
+            case .exact(let v), .atLeast(let v): space("lnSpc", XNode(a + "spcPts", [("val", String(Int((v * 100).rounded())))]))
+            }
+        }
+        if let v = p.before { space("spcBef", XNode(a + "spcPts", [("val", String(Int((v * 100).rounded())))])) }
+        if let v = p.after { space("spcAft", XNode(a + "spcPts", [("val", String(Int((v * 100).rounded())))])) }
+        if let v = p.left { r.set("marL", String(Int(v * 12700))) }
+        if let v = p.first { r.set("indent", String(Int(v * 12700))) }
+        if let v = p.restart, let b = r.child("buAutoNum") { let n = b.copy(); n.set("startAt", v == 1 ? nil : String(v)); r = r.with(children: r.children.map { $0 === b ? n : $0 }) }
         if let l = p.list {
             r = r.with(children: r.children.filter { !["buNone", "buAutoNum", "buChar", "buBlip", "buFont", "buFontTx"].contains($0.local) })
             func put(_ n: XNode) { r = OOXMLText.put(r, n.local, n, order: Self.pOrder) }
             switch l {
+            case .custom(true, _, let c): put(XNode(a + "buFont", [("typeface", "Arial")])); put(XNode(a + "buChar", [("char", c)])); r.set("marL", "342900"); r.set("indent", "-342900")
+            case .custom(false, let f, _): put(XNode(a + "buFont", [("typeface", "+mj-lt")])); put(XNode(a + "buAutoNum", [("type", f)])); r.set("marL", "457200"); r.set("indent", "-457200")
+            case .outline: break
             case .none: put(XNode(a + "buNone")); r.set("marL", "0"); r.set("indent", "0")
             case .bullet: put(XNode(a + "buFont", [("typeface", "Arial")])); put(XNode(a + "buChar", [("char", "•")])); r.set("marL", "342900"); r.set("indent", "-342900")
             case .number: put(XNode(a + "buFont", [("typeface", "+mj-lt")])); put(XNode(a + "buAutoNum", [("type", "arabicPeriod")])); r.set("marL", "457200"); r.set("indent", "-457200")

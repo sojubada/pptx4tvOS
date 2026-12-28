@@ -36,15 +36,24 @@ final class SlideCanvas: UIView {
         paper.contentsGravity = .resize
         layer.addSublayer(paper)
         overlay.canvas = self; overlay.backgroundColor = .clear; overlay.isUserInteractionEnabled = false; overlay.contentMode = .redraw
-        addSubview(overlay)
+        addSubview(overlay); clipsToBounds = true
     }
     required init?(coder: NSCoder) { fatalError("쓰지 않음") }
     override var canBecomeFocused: Bool { true }
 
-    var zoom: CGFloat { min((bounds.width - 60) / slideSize.width, (bounds.height - 48) / slideSize.height) }
+    /// 화면 확대(1 = 한 장이 다 보임)와 그때의 밀림.
+    var magnify: CGFloat = 1 { didSet { if magnify == 1 { pan = .zero }; clampPan(); setNeedsLayout(); layoutIfNeeded(); overlay.setNeedsDisplay() } }
+    private(set) var pan = CGPoint.zero
+    var showsGrid = false { didSet { overlay.setNeedsDisplay() } }
+    /// 함께 고른 개체들.
+    var more: [Int] = [] { didSet { overlay.setNeedsDisplay() } }
+    var zoom: CGFloat { min((bounds.width - 60) / slideSize.width, (bounds.height - 48) / slideSize.height) * magnify }
+    private func clampPan() { let x = max(0, (slideSize.width * zoom + 60 - bounds.width) / 2), y = max(0, (slideSize.height * zoom + 48 - bounds.height) / 2); pan = CGPoint(x: min(x, max(-x, pan.x)), y: min(y, max(-y, pan.y))) }
+    func scroll(_ dx: CGFloat, _ dy: CGFloat) { pan.x += dx; pan.y += dy; clampPan(); setNeedsLayout(); overlay.setNeedsDisplay() }
+    func center(on b: Box) { pan = CGPoint(x: (slideSize.width / 2 - CGFloat(b.midX)) * zoom, y: (slideSize.height / 2 - CGFloat(b.midY)) * zoom); clampPan(); setNeedsLayout(); overlay.setNeedsDisplay() }
     var page: CGRect {
         let z = max(0.01, zoom), w = slideSize.width * z, h = slideSize.height * z
-        return CGRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h)
+        return CGRect(x: (bounds.width - w) / 2 + pan.x, y: (bounds.height - h) / 2 + pan.y, width: w, height: h)
     }
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -90,6 +99,15 @@ final class SlideCanvas: UIView {
             (s.title as NSString).draw(at: CGPoint(x: r.minX + 14, y: r.minY + 10), withAttributes: [.font: Theme.font(26, .semibold), .foregroundColor: UIColor(white: 0.5, alpha: 1)])
         }
         defer { drawMemos(c) }
+        if showsGrid {
+            let p = page, d = 28.3465 * zoom; c.setLineWidth(1)
+            for (n, x) in stride(from: p.minX, through: p.maxX, by: d).enumerated() { c.setStrokeColor(UIColor(white: 0.5, alpha: n % 5 == 0 ? 0.5 : 0.22).cgColor); c.move(to: CGPoint(x: x, y: p.minY)); c.addLine(to: CGPoint(x: x, y: p.maxY)); c.strokePath() }
+            for (n, y) in stride(from: p.minY, through: p.maxY, by: d).enumerated() { c.setStrokeColor(UIColor(white: 0.5, alpha: n % 5 == 0 ? 0.5 : 0.22).cgColor); c.move(to: CGPoint(x: p.minX, y: y)); c.addLine(to: CGPoint(x: p.maxX, y: y)); c.strokePath() }
+        }
+        for k in more where shapes.indices.contains(k) {
+            let r = toView(shapes[k].frame); c.saveGState(); c.translateBy(x: r.midX, y: r.midY); c.rotate(by: CGFloat(shapes[k].rotation) * .pi / 180); c.translateBy(x: -r.midX, y: -r.midY)
+            c.setStrokeColor(UIColor.white.cgColor); c.setLineWidth(7); c.stroke(r); c.setStrokeColor(Theme.rgb(0xE4572E).cgColor); c.setLineWidth(3); c.setLineDash(phase: 0, lengths: [10, 6]); c.stroke(r); c.restoreGState()
+        }
         guard let k = selected, shapes.indices.contains(k) else { return }
         let s = shapes[k], r = toView(draft ?? s.frame)
         c.saveGState()
