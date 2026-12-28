@@ -57,11 +57,6 @@ for sc in sorted(glob.glob("Tests/sim/*.txt")):
     if len(sys.argv) > 4 and not re.search(sys.argv[4], name): continue
     steps = [l.strip() for l in open(sc, encoding="utf-8") if l.strip() and not l.startswith("#")]
     shutil.rmtree(ap, ignore_errors=True)
-    # 이름에 film 이 든 대본은 끝날 때까지 쉬지 않고 찍는다(움직이는 도중을 보려고. 이 서버에서는 동영상 녹화가 안 된다).
-    film = threading.Event()
-    def shoot(n=0):
-        while not film.is_set(): sim("io", U, "screenshot", "--type=jpeg", f"{OUT}/{name}-{n:04d}.jpg", check=False); n += 1
-    if "film" in name: threading.Thread(target=shoot, daemon=True).start()
     # 끄자마자 다시 켜면 tvOS 26 시뮬레이터가 앱을 뒤에 둔 채로 두는 일이 있다. 쉬었다 켜고, 첫 결과가 안 오면 한 번 더 켠다.
     for go in range(3):
         sim("terminate", U, bid, check=False); time.sleep(3)
@@ -75,7 +70,7 @@ for sc in sorted(glob.glob("Tests/sim/*.txt")):
             sim("io", U, "screenshot", "--type=jpeg", f"{OUT}/{name}-{os.path.basename(r)[:-4]}.jpg", check=False); os.remove(r)
         if exe not in sim("spawn", U, "launchctl", "list", check=False) and bid not in sim("spawn", U, "launchctl", "list", check=False): break
         time.sleep(0.2)
-    film.set()
+    for x in glob.glob(f"{ap}/*.jpg"): shutil.copy(x, f"{OUT}/{name}-{os.path.basename(x)}")
     done = os.path.exists(f"{ap}/done")
     res = open(f"{ap}/result.txt", encoding="utf-8").read().splitlines() if os.path.exists(f"{ap}/result.txt") else []
     for l in [x for x in res if x[:5] in ("PASS ", "FAIL ")]: add(l.startswith("PASS"), f"[{name}]", l[5:])

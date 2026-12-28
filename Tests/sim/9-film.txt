@@ -8,20 +8,28 @@ key f5
 until 단계 0/3
 wait 1.5
 key right
+burst a-fly 5 0.1
+wait 1
+key right
+wait 1
+key right
+wait 1
+key right
+burst b-push 5 0.15
+wait 2
+key right
+burst c-spin 9 0.2
+wait 1
+key right
+burst d-wipe 5 0.15
 wait 1.5
 key right
+burst e-wipe 5 0.15
 wait 1.5
 key right
-wait 1.5
-key right
-wait 2.5
-key right
-wait 3
-key right
-wait 2.5
-key right
-wait 3
-key right
-wait 6
+burst f-circle 5 0.15
+until 발표 6/6
+burst g-split 4 0.1
+wait 1
 key esc
 wait 1
