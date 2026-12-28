@@ -1,0 +1,27 @@
+until 새 문서
+tap 이 기기
+until 5-show.pptx
+tap 5-show
+until 1 / 6장
+wait 2
+key f5
+until 단계 0/3
+wait 1.5
+key right
+wait 1.5
+key right
+wait 1.5
+key right
+wait 1.5
+key right
+wait 2.5
+key right
+wait 3
+key right
+wait 2.5
+key right
+wait 3
+key right
+wait 6
+key esc
+wait 1
