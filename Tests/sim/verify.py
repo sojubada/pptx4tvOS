@@ -22,3 +22,18 @@ ck("메모와 답글", lambda: (lambda x: "의견\n둘째 줄" in x and "답글"
 ck("목록에서 친 글자가 본문에 없음", lambda: "zzz" not in "".join(zipfile.ZipFile(M).read(n).decode() for n in zipfile.ZipFile(M).namelist() if n.startswith("ppt/slides/slide")))
 import glob
 ck("포커스 옮기기 실패 없음", lambda: not [l for f in glob.glob(f"{o}/*.log") for l in open(f, encoding="utf-8", errors="replace") if "focus not settled" in l])
+
+O = f"{o}/files/4-ops (편집).pptx"
+if os.path.exists(f"{o}/files/4-ops.pptx"):
+    x = lambda n: zipfile.ZipFile(O).read(f"ppt/slides/slide{n}.xml").decode()
+    S = lambda n: Presentation(O).slides[n - 1]
+    ck("번호·줄 간격·글꼴·취소선", lambda: all(k in x(1) for k in ("circleNumDbPlain", 'spcPct val="150000"', 'typeface="바탕"', "sngStrike")))
+    ck("돌리기·그라데이션·그림자", lambda: all(k in x(2) for k in ('rot="5400000"', "gradFill", "outerShdw", 'prst="star5"', "C00000", "srcRect")))
+    ck("맞춤", lambda: len({round((s.top + s.height / 2) / 12700) for s in list(S(2).shapes)[:4]}) == 1)
+    ck("차트 넣기", lambda: any(s.has_chart for s in S(2).shapes if hasattr(s, "has_chart")))
+    ck("표에 줄 넣고 음영", lambda: (lambda t: len(t.rows) == 4 and t.cell(3, 0).text == "풀")(next(s.table for s in S(3).shapes if getattr(s, "has_table", 0))) and "FFC000" in x(3))
+    ck("차트 종류", lambda: "LINE" in str(next(s.chart.chart_type for s in S(3).shapes if getattr(s, "has_chart", 0))))
+    ck("바닥글과 번호", lambda: all("우리 회사" in x(n) and "slidenum" in x(n) for n in (1, 2, 3, 4)))
+    ck("숨기기·노트", lambda: 'show="0"' in x(4) and S(4).notes_slide.notes_text_frame.text == "끝 노트")
+    ck("색 조합", lambda: "549E39" in "".join(zipfile.ZipFile(O).read(n).decode() for n in zipfile.ZipFile(O).namelist() if "theme/theme" in n))
+    ck("그림·PDF 내보내기", lambda: open(glob.glob(f"{o}/files/4-ops*.png")[0], "rb").read(4) == b"\x89PNG" and open(f"{o}/files/4-ops.pdf", "rb").read(5) == b"%PDF-")

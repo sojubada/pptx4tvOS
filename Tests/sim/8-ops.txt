@@ -1,0 +1,160 @@
+until 새 문서
+tap 이 기기
+until 4-ops.pptx
+tap 4-ops
+until 1 / 4장
+wait 2
+key f8
+until 문단 앞뒤
+shot 01-commands
+tap 슬라이드
+shot 02-slides
+key esc
+# 글자와 문단
+at 1/2
+do 문단/번호 매기기
+tap ①
+do 문단/줄 간격
+tap 1.5줄
+do 글자/글꼴
+tap 바탕
+do 글자/취소선
+wait 1.5
+shot 03-text
+# 개체
+at 2/1
+do 개체/돌리기
+tap 오른쪽으로 90도
+do 개체/그라데이션
+tap 보라
+do 개체/효과
+tap 그림자
+at 2/3
+do 개체/모양 바꾸기
+tap 별
+do 개체/윤곽선 색
+tap 색 C00000
+at 2/4
+do 개체/그림 자르기
+field 0 25
+tap 확인
+at 2
+do 편집/모두 고르기
+wait 1.5
+shot 04-many
+do 개체/세로 가운데 맞춤
+do 개체/가로 간격
+wait 1.5
+shot 05-aligned
+do 삽입/차트
+tap 원
+wait 1.5
+shot 06-chart
+# 표
+at 3/2
+at 칸:2,1
+do 표·차트/아래에 줄
+do 표·차트/표 스타일
+wait 0.4
+key esc
+at 칸:3,2
+do 표·차트/칸 음영
+tap 이 칸
+tap 색 FFC000
+at 3/3
+do 표·차트/차트 종류
+tap 꺾은선
+wait 1.5
+shot 07-table
+# 디자인
+do 디자인·보기/색 조합
+tap 초록
+do 삽입/바닥글
+field 0 예
+field 2 우리 회사
+tap 확인
+tap 모든 슬라이드
+do 디자인·보기/화면 크게
+do 디자인·보기/격자
+wait 1.5
+shot 08-zoom
+do 디자인·보기/화면에 맞추기
+do 디자인·보기/격자
+at 4
+do 슬라이드/발표할 때 숨기기
+do 슬라이드/슬라이드 노트
+field 0 끝 노트
+tap 확인
+do 슬라이드/여러 슬라이드
+wait 3
+shot 09-sorter
+key esc
+# 되돌리기 여럿 뒤 다시
+key ctrl+z ctrl+z ctrl+z ctrl+z ctrl+z ctrl+z
+wait 0.6
+key ctrl+y ctrl+y ctrl+y ctrl+y ctrl+y ctrl+y
+wait 0.6
+do 파일/이 슬라이드를 그림
+tap 내보내기
+until 내보냈습니다
+do 파일/PDF 로 내보내기
+tap 내보내기
+until 내보냈습니다
+key ctrl+s
+until 사본으로 저장
+tap 사본으로 저장
+until 저장했습니다
+key ctrl+w
+until 최근 문서
+# 전환과 애니메이션
+tap 이 기기
+until 5-show.pptx
+tap 5-show
+until 1 / 6장
+wait 2
+key f5
+until 단계 0/3
+wait 1
+shot 10-show-0
+key right
+wait 1.2
+shot 11-show-1
+key right
+wait 0.8
+key right
+wait 1
+shot 12-show-3
+key right
+until 발표 2/6
+wait 1.2
+shot 13-shapes
+key right
+wait 0.4
+shot 14-moving
+wait 1
+key right
+wait 1.4
+shot 15-end
+key right
+until 발표 4/6
+wait 1
+key p
+drag 300 700 1500 900
+shot 16-pen
+key p
+click 430 290
+until 발표 1/6
+key 4 enter
+until 발표 4/6
+key right
+until 발표 5/6
+until 발표 6/6
+key left
+until 발표 5/6
+key esc
+wait 1
+key ctrl+w
+until 최근 문서
+tap 새 문서
+wait 0.6
+shot 17-templates

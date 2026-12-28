@@ -55,14 +55,12 @@ extension SlideViewController {
         let para = CommandGroup(title: "문단", icon: "ic.pa.alignl", items: [Command]([
             Command("왼쪽 정렬", on: p.align == .left, enabled: isText, hint: "⌘/Ctrl+L") { self.apply(ParaPatch(align: .left)) }, Command("가운데 정렬", on: p.align == .center, enabled: isText, hint: "⌘/Ctrl+E") { self.apply(ParaPatch(align: .center)) },
             Command("오른쪽 정렬", on: p.align == .right, enabled: isText, hint: "⌘/Ctrl+R") { self.apply(ParaPatch(align: .right)) }, Command("양쪽 정렬", on: p.align == .justify, enabled: isText) { self.apply(ParaPatch(align: .justify)) }, Command("균등 분할", on: p.align == .distribute, enabled: isText) { self.apply(ParaPatch(align: .distribute)) },
-            Command("글머리 모양", enabled: isText) { self.choose("글머리", nil, ["•", "○", "■", "□", "◆", "▶", "✓", "※", "–", "→", "★"].map { c in (c, { self.apply(ParaPatch(list: .custom(bullet: true, format: "", text: c))) }) } + [("없애기", { self.apply(ParaPatch(list: ListKind.none)) })]) },
-            Command("번호 매기기", enabled: isText) { self.choose("번호", nil, [("1. 2. 3.", "arabicPeriod"), ("1) 2) 3)", "arabicParenR"), ("(1) (2) (3)", "arabicParenBoth"), ("① ② ③", "circleNumDbPlain"), ("A. B. C.", "alphaUcPeriod"), ("a. b. c.", "alphaLcPeriod"), ("I. II. III.", "romanUcPeriod"), ("i. ii. iii.", "romanLcPeriod")].map { t, k in (t, { self.apply(ParaPatch(list: .custom(bullet: false, format: k, text: ""))) }) } + [("없애기", { self.apply(ParaPatch(list: ListKind.none)) })]) },
+            Command("글머리 모양", enabled: isText) { self.pickBullet() }, Command("번호 매기기", enabled: isText) { self.pickNumbers() },
             Command("단계 내리기", enabled: isText) { self.apply(ParaPatch(indentBy: 1)) }, Command("단계 올리기", enabled: isText) { self.apply(ParaPatch(indentBy: -1)) },
-            Command("줄 간격", enabled: isText) { self.choose("줄 간격", nil, [0.9, 1.0, 1.2, 1.5, 2.0, 2.5, 3.0].map { k in ("\(Self.num(k))줄", { self.apply(self.setP { $0.line = .multiple(k) }) }) }) },
-            Command("문단 앞뒤 간격", enabled: isText, hint: "\(Self.num(p.before)) · \(Self.num(p.after)) pt") { self.ask("문단 앞뒤 간격(pt)", fields: [("앞", Self.num(p.before), false), ("뒤", Self.num(p.after), false)]) { v in if let a = Double(v[0]), let b = Double(v[1]), a >= 0, b >= 0 { self.apply(self.setP { $0.before = a; $0.after = b }) } } },
-            Command("세로 맞춤", enabled: isText) { self.choose("세로 맞춤", nil, [("위", "t"), ("가운데", "ctr"), ("아래", "b")].map { t, v in (t, { self.body([("anchor", v)]) }) }) },
-            Command("글자 방향", enabled: isText) { self.choose("글자 방향", nil, [("가로", nil), ("세로(글자는 바로)", "eaVert"), ("오른쪽으로 90도", "vert"), ("왼쪽으로 90도", "vert270")].map { t, v in (t, { self.body([("vert", v)]) }) }) },
-            Command("단", enabled: isText) { self.choose("단", nil, (1...4).map { k in ("\(k)단", { self.body([("numCol", k == 1 ? nil : String(k)), ("spcCol", k == 1 ? nil : "180000")]) }) }) },
+            Command("줄 간격", enabled: isText) { self.pickSpacing() }, Command("문단 앞뒤 간격", enabled: isText, hint: "\(Self.num(p.before)) · \(Self.num(p.after)) pt") { self.askSpacing(p) },
+            Command("세로 맞춤", enabled: isText) { self.pickBody("세로 맞춤", "anchor", [("위", "t"), ("가운데", "ctr"), ("아래", "b")]) },
+            Command("글자 방향", enabled: isText) { self.pickBody("글자 방향", "vert", [("가로", nil), ("세로(글자는 바로)", "eaVert"), ("오른쪽으로 90도", "vert"), ("왼쪽으로 90도", "vert270")]) },
+            Command("단", enabled: isText) { self.pickColumns() },
         ]))
         return [edit, slide, font, para, insertGroup, objectGroup, tableGroup, designGroup, showGroup]
     }
@@ -140,6 +138,35 @@ extension SlideViewController {
 
     // MARK: 고르기 창
 
+    private func pickBullet() {
+        var l: [(String, () -> Void)] = []
+        for c in ["•", "○", "■", "□", "◆", "▶", "✓", "※", "–", "→", "★"] { l.append((c, { self.apply(ParaPatch(list: .custom(bullet: true, format: "", text: c))) })) }
+        l.append(("없애기", { self.apply(ParaPatch(list: ListKind.none)) })); choose("글머리", nil, l)
+    }
+    private func pickNumbers() {
+        let kinds: [(String, String)] = [("1. 2. 3.", "arabicPeriod"), ("1) 2) 3)", "arabicParenR"), ("(1) (2) (3)", "arabicParenBoth"), ("① ② ③", "circleNumDbPlain"), ("A. B. C.", "alphaUcPeriod"), ("a. b. c.", "alphaLcPeriod"), ("I. II. III.", "romanUcPeriod"), ("i. ii. iii.", "romanLcPeriod")]
+        var l: [(String, () -> Void)] = []
+        for (t, k) in kinds { l.append((t, { self.apply(ParaPatch(list: .custom(bullet: false, format: k, text: ""))) })) }
+        l.append(("없애기", { self.apply(ParaPatch(list: ListKind.none)) })); choose("번호", nil, l)
+    }
+    private func pickSpacing() {
+        var l: [(String, () -> Void)] = []
+        for k in [0.9, 1.0, 1.2, 1.5, 2.0, 2.5, 3.0] { l.append(("\(Self.num(k))줄", { self.apply(self.setP { $0.line = .multiple(k) }) })) }
+        choose("줄 간격", nil, l)
+    }
+    private func askSpacing(_ p: ParaStyle) {
+        ask("문단 앞뒤 간격(pt)", fields: [("앞", Self.num(p.before), false), ("뒤", Self.num(p.after), false)]) { v in if let a = Double(v[0]), let b = Double(v[1]), a >= 0, b >= 0 { self.apply(self.setP { $0.before = a; $0.after = b }) } }
+    }
+    private func pickBody(_ title: String, _ key: String, _ items: [(String, String?)]) {
+        var l: [(String, () -> Void)] = []
+        for (t, v) in items { l.append((t, { self.body([(key, v)]) })) }
+        choose(title, nil, l)
+    }
+    private func pickColumns() {
+        var l: [(String, () -> Void)] = []
+        for k in 1...4 { let n: String? = k == 1 ? nil : String(k), gap: String? = k == 1 ? nil : "180000"; l.append(("\(k)단", { self.body([("numCol", n), ("spcCol", gap)]) })) }
+        choose("단", nil, l)
+    }
     private func body(_ s: [(String, String?)]) { each("글상자") { try self.deck.setBody(self.index, $0, s) } }
     func pickAll() { let l = shapes.indices.filter { shapes[$0].path.count == 1 }; selection = l.first; more = Array(l.dropFirst()); canvas.more = more; refresh() }
     func selectionPane() {
