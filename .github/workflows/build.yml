@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sudo xcode-select -s "$XCODE"
-          xcrun --sdk appletvsimulator swiftc -typecheck -swift-version 5 -target arm64-apple-tvos16.0-simulator -import-objc-header App/Bridging.h -I Shared/Input -Xcc -IShared/Input -Xcc -Irust/slidecore/include -warn-long-expression-type-checking=2500 $(find App Shared -name '*.swift') 2>&1 | tee build.log | grep -E "error|took" | sort -u; ! grep -q "error:" build.log
+          xcrun --sdk appletvsimulator swiftc -typecheck -swift-version 5 -target arm64-apple-tvos16.0-simulator -import-objc-header App/Bridging.h -I Shared/Input -Xcc -IShared/Input -Xcc -Irust/slidecore/include -Xfrontend -warn-long-expression-type-checking=2500 $(find App Shared -name '*.swift') 2>&1 | tee build.log | grep -E "error|took" | sort -u; ! grep -q "error:" build.log
   sim:
     if: inputs.sim
     runs-on: ${{ inputs.runner }}

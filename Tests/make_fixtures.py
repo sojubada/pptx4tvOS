@@ -82,3 +82,54 @@ for k in range(80):
     s = p.slides.add_slide(p.slide_layouts[1]); s.shapes.title.text = f"{k + 1}번 슬라이드"; s.placeholders[1].text = "큰 발표 문서 시험"
     s.shapes.add_picture(io.BytesIO(b.getvalue()), I(8), I(4), I(4))
 p.save(f"{out}/2-big.pptx")
+
+# 새 기능 시험용
+Image.new("RGB", (400, 240), (240, 180, 60)).save(f"{out}/6-pic.png")
+from lxml import etree
+def new():
+    p = Presentation(); p.slide_width, p.slide_height = I(13.333), I(7.5); return p
+def shape(s, kind, t, x, y, w, h, c):
+    q = s.shapes.add_shape(kind, I(x), I(y), I(w), I(h)); q.text_frame.text = t; q.fill.solid(); q.fill.fore_color.rgb = C(*c); return q
+p = new()
+s = p.slides.add_slide(p.slide_layouts[1]); s.shapes.title.text = "시험 발표"; s.placeholders[1].text = "첫째 줄 Hello\n둘째 줄 banana\n셋째 줄"; s.notes_slide.notes_text_frame.text = "첫 장 노트"
+s = p.slides.add_slide(p.slide_layouts[6])
+for t, x, y, c in (("가", 1, 1, (59, 111, 212)), ("나", 4.5, 2, (228, 87, 46)), ("다", 9, 4, (60, 150, 90))): shape(s, MSO_SHAPE.RECTANGLE, t, x, y, 2, 1, c)
+s.shapes.add_picture(f"{out}/6-pic.png", I(1), I(4), I(4))
+s = p.slides.add_slide(p.slide_layouts[5]); s.shapes.title.text = "표와 차트"
+t = s.shapes.add_table(3, 3, I(0.7), I(2), I(5.5), I(2)).table
+for i, r in enumerate((("이름", "수량", "금액"), ("가위", "12", "3000"), ("풀", "50", "1200"))):
+    for j, x in enumerate(r): t.cell(i, j).text = x
+d = CategoryChartData(); d.categories = ["1월", "2월", "3월"]; d.add_series("매출", (10, 12, 9)); d.add_series("비용", (7, 8, 6))
+s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, I(7), I(2), I(5.5), I(4), d)
+s = p.slides.add_slide(p.slide_layouts[1]); s.shapes.title.text = "끝 banana"; s.placeholders[1].text = "감사합니다"
+p.save(f"{out}/4-ops.pptx")
+
+# 전환·애니메이션·숨김·링크가 든 발표
+NS = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+n = [10]
+def nid(): n[0] += 1; return n[0]
+def tgt(sp, para=None): return f'<p:tgtEl><p:spTgt spid="{sp}">' + (f'<p:txEl><p:pRg st="{para}" end="{para}"/></p:txEl>' if para is not None else "") + '</p:spTgt></p:tgtEl>'
+def beh(sp, ms, para=None, attr="", names=""): return f'<p:cBhvr{attr}><p:cTn id="{nid()}" dur="{ms}" fill="hold"/>{tgt(sp, para)}{names}</p:cBhvr>'
+def show(sp, para=None, v="visible"): return f'<p:set><p:cBhvr><p:cTn id="{nid()}" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>{tgt(sp, para)}<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="{v}"/></p:to></p:set>'
+def fx(cls, pid, sub, node, body): return f'<p:par><p:cTn id="{nid()}" presetID="{pid}" presetClass="{cls}" presetSubtype="{sub}" fill="hold" nodeType="{node}"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>{body}</p:childTnLst></p:cTn></p:par>'
+def click(*fxs): return f'<p:par><p:cTn id="{nid()}" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="{nid()}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>{"".join(fxs)}</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>'
+def timing(*clicks): return etree.fromstring(f'<p:timing {NS}><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>{"".join(clicks)}</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>')
+def fly(sp, para, node="clickEffect"):
+    pos = lambda a, f, t: f'<p:anim calcmode="lin" valueType="num">{beh(sp, 500, para, chr(32) + chr(97) + "dditive=" + chr(34) + "base" + chr(34), f"<p:attrNameLst><p:attrName>{a}</p:attrName></p:attrNameLst>")}<p:tavLst><p:tav tm="0"><p:val><p:strVal val="{f}"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="{t}"/></p:val></p:tav></p:tavLst></p:anim>'
+    return fx("entr", 2, 4, node, show(sp, para) + pos("ppt_x", "#ppt_x", "#ppt_x") + pos("ppt_y", "1+#ppt_h/2", "#ppt_y"))
+def trans(s, inner, attr=""): s._element.insert(list(s._element).index(s._element.find("{http://schemas.openxmlformats.org/presentationml/2006/main}clrMapOvr")) + 1, etree.fromstring(f'<p:transition {NS} spd="med"{attr}>{inner}</p:transition>'))
+p = new()
+s = p.slides.add_slide(p.slide_layouts[1]); s.shapes.title.text = "움직이는 발표"; s.placeholders[1].text = "하나\n둘\n셋"; b1 = s.placeholders[1].shape_id
+trans(s, "<p:fade/>"); s._element.append(timing(*[click(fly(b1, k)) for k in range(3)])); s.notes_slide.notes_text_frame.text = "여기서 천천히"
+s = p.slides.add_slide(p.slide_layouts[6]); a = shape(s, MSO_SHAPE.RECTANGLE, "돌기", 1, 1, 3, 1.5, (59, 111, 212)); g = shape(s, MSO_SHAPE.OVAL, "가기", 1, 4.5, 2, 1.5, (228, 87, 46)); e = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, "사라지기", 9, 1, 3, 1.5, (60, 150, 90)); w = shape(s, MSO_SHAPE.RECTANGLE, "닦아내기", 9, 4.5, 3, 1.5, (120, 80, 170))
+trans(s, '<p:push dir="l"/>')
+s._element.append(timing(
+    click(fx("emph", 8, 0, "clickEffect", f'<p:animRot by="21600000">{beh(a.shape_id, 800, None, "", "<p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst>")}</p:animRot>'),
+          fx("path", 63, 0, "withEffect", f'<p:animMotion origin="layout" path="M 0 0 L 0.4 0 E" pathEditMode="relative" ptsTypes="">{beh(g.shape_id, 1000, None, "", "<p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y</p:attrName></p:attrNameLst>")}</p:animMotion>')),
+    click(fx("exit", 10, 0, "clickEffect", f'<p:animEffect transition="out" filter="fade">{beh(e.shape_id, 500)}</p:animEffect>' + show(e.shape_id, None, "hidden")),
+          fx("entr", 22, 8, "withEffect", show(w.shape_id) + f'<p:animEffect transition="in" filter="wipe(left)">{beh(w.shape_id, 900)}</p:animEffect>'))))
+s = p.slides.add_slide(p.slide_layouts[1]); s.shapes.title.text = "숨긴 장"; s._element.set("show", "0")
+s = p.slides.add_slide(p.slide_layouts[6]); trans(s, '<p:wipe dir="d"/>'); q = shape(s, MSO_SHAPE.RECTANGLE, "처음으로", 1, 1, 4, 2, (59, 111, 212)); q.click_action.target_slide = p.slides[0]; shape(s, MSO_SHAPE.RECTANGLE, "링크 아님", 8, 1, 4, 2, (150, 150, 150))
+s = p.slides.add_slide(p.slide_layouts[1]); s.shapes.title.text = "저절로 넘어가는 장"; trans(s, "<p:circle/>", ' advTm="1500"')
+s = p.slides.add_slide(p.slide_layouts[1]); s.shapes.title.text = "마지막 장"; trans(s, "<p:split orient=\"vert\" dir=\"out\"/>")
+p.save(f"{out}/5-show.pptx")
