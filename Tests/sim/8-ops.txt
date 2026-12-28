@@ -95,9 +95,11 @@ wait 0.6
 key ctrl+y ctrl+y ctrl+y ctrl+y ctrl+y ctrl+y
 wait 0.6
 do 파일/이 슬라이드를 그림
+maybe 이 기기
 tap 내보내기
 until 내보냈습니다
 do 파일/PDF 로 내보내기
+maybe 이 기기
 tap 내보내기
 until 내보냈습니다
 key ctrl+s

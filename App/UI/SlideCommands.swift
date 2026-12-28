@@ -171,7 +171,7 @@ extension SlideViewController {
     func pickAll() { let l = shapes.indices.filter { shapes[$0].path.count == 1 }; selection = l.first; more = Array(l.dropFirst()); canvas.more = more; refresh() }
     func selectionPane() {
         let l = shapes.indices.filter { shapes[$0].path.count == 1 }.reversed(), on = Set([selection].compactMap { $0 } + more)
-        choose("선택 창", "위에 있는 것부터. 누르면 더하거나 뺍니다.", [("하나만 다시 고르기", { self.selection = nil; self.more = []; self.canvas.more = []; self.selectionPane() })] + l.map { k in ((on.contains(k) ? "✓ " : "　 ") + "\(shapes[k].title)  " + (shapes[k].text.isEmpty ? shapes[k].name : String(shapes[k].text.prefix(30))), { self.toggle(k); self.selectionPane() }) })
+        choose("선택 창", "위에 있는 것부터. 누르면 더하거나 뺍니다.", [("하나만 다시 고르기", { self.selection = nil; self.more = []; self.canvas.more = []; self.selectionPane() })] + l.map { k in ((on.contains(k) ? "✓ " : "") + "\(shapes[k].title)  " + (shapes[k].text.isEmpty ? shapes[k].name : String(shapes[k].text.prefix(30))), { self.toggle(k); self.selectionPane() }) })
     }
     func toggle(_ k: Int) {
         if selection == nil { selection = k } else if selection == k { let m = more; selection = m.first; more = Array(m.dropFirst()) } else if let i = more.firstIndex(of: k) { more.remove(at: i) } else { more.append(k) }
