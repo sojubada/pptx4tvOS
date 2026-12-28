@@ -5,7 +5,7 @@ tap 4-ops
 until 1 / 4장
 wait 2
 key f8
-until 문단 앞뒤
+until PDF 로
 shot 01-commands
 tap 슬라이드
 shot 02-slides
@@ -129,9 +129,9 @@ until 발표 2/6
 wait 1.2
 shot 13-shapes
 key right
-wait 0.4
+wait 0.1
 shot 14-moving
-wait 1
+wait 2.2
 key right
 wait 1.4
 shot 15-end

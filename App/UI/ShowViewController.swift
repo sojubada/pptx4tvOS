@@ -38,7 +38,7 @@ final class ShowViewController: UIViewController, KeyCommandTarget, PointerConte
     }
     override func viewWillDisappear(_ a: Bool) { super.viewWillDisappear(a); timer?.invalidate() }
     private func say(_ t: String, _ s: Double = 1.6) { hint.layer.removeAllAnimations(); hint.text = t; hint.alpha = 1; UIView.animate(withDuration: 0.5, delay: s, options: []) { self.hint.alpha = 0 } }
-    var autopilotState: String { "발표 \(index + 1)/\(count) 단계 \(stage?.step ?? 0)/\(stage?.plan.clicks.count ?? 0) 전환 \(stage?.plan.transition.kind.rawValue ?? "")" }
+    var autopilotState: String { "발표 \(index + 1)/\(count) 단계 \(stage?.step ?? 0)/\(stage?.plan.clicks.count ?? 0) 전환 \(stage?.plan.transition.kind.rawValue ?? "")" + ["", " · 펜 켬", " · 레이저 켬"][pen] }
 
     // MARK: 준비
 

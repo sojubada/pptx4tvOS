@@ -124,8 +124,8 @@ trans(s, "<p:fade/>"); s._element.append(timing(*[click(fly(b1, k)) for k in ran
 s = p.slides.add_slide(p.slide_layouts[6]); a = shape(s, MSO_SHAPE.RECTANGLE, "돌기", 1, 1, 3, 1.5, (59, 111, 212)); g = shape(s, MSO_SHAPE.OVAL, "가기", 1, 4.5, 2, 1.5, (228, 87, 46)); e = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, "사라지기", 9, 1, 3, 1.5, (60, 150, 90)); w = shape(s, MSO_SHAPE.RECTANGLE, "닦아내기", 9, 4.5, 3, 1.5, (120, 80, 170))
 trans(s, '<p:push dir="l"/>')
 s._element.append(timing(
-    click(fx("emph", 8, 0, "clickEffect", f'<p:animRot by="21600000">{beh(a.shape_id, 800, None, "", "<p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst>")}</p:animRot>'),
-          fx("path", 63, 0, "withEffect", f'<p:animMotion origin="layout" path="M 0 0 L 0.4 0 E" pathEditMode="relative" ptsTypes="">{beh(g.shape_id, 1000, None, "", "<p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y</p:attrName></p:attrNameLst>")}</p:animMotion>')),
+    click(fx("emph", 8, 0, "clickEffect", f'<p:animRot by="21600000">{beh(a.shape_id, 2200, None, "", "<p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst>")}</p:animRot>'),
+          fx("path", 63, 0, "withEffect", f'<p:animMotion origin="layout" path="M 0 0 L 0.4 0 E" pathEditMode="relative" ptsTypes="">{beh(g.shape_id, 2200, None, "", "<p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y</p:attrName></p:attrNameLst>")}</p:animMotion>')),
     click(fx("exit", 10, 0, "clickEffect", f'<p:animEffect transition="out" filter="fade">{beh(e.shape_id, 500)}</p:animEffect>' + show(e.shape_id, None, "hidden")),
           fx("entr", 22, 8, "withEffect", show(w.shape_id) + f'<p:animEffect transition="in" filter="wipe(left)">{beh(w.shape_id, 900)}</p:animEffect>'))))
 s = p.slides.add_slide(p.slide_layouts[1]); s.shapes.title.text = "숨긴 장"; s._element.set("show", "0")
