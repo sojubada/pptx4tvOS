@@ -34,3 +34,4 @@
 - 코드 되돌리기: 이 판의 커밋을 되돌리면 된다. 기능 시험 연결만 빼려면 진단 화면의 단추 줄과 `TestPort.swift` 를 지운다
 - 로그: `command | 이름 … ms=`(된 일) · `command refused | 이름 — 까닭`(못 한 일) · `test port | on/off/wrong pin`
 - 발표 로그: `show slide | n= layers= clicks= trans= ms=` · `show step | n= step= effects= sec=`. layers 가 1이면 그 장에서 읽어 낸 애니메이션이 없는 것이다
+
