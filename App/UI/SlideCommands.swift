@@ -129,7 +129,7 @@ extension SlideViewController {
     }
     var slideExports: [(title: String, ext: String, make: () throws -> Data)] {
         let i = index, k = key(i), d = bytes()
-        return [("이 슬라이드를 그림(PNG)으로 내보내기", "png", {
+        return [("이 슬라이드를 그림(PNG)으로", "png", {
             let wait = DispatchSemaphore(value: 0); var out: Data?
             SlideEngine.page({ d }, index: i, key: k) { p in guard let p else { wait.signal(); return }; SlideEngine.image(p, pixels: 1920) { img in out = img.flatMap { UIImage(cgImage: $0).pngData() }; wait.signal() } }
             wait.wait(); guard let out else { throw ZipError("그림으로 그리지 못했습니다") }; return out
