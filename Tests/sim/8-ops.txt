@@ -5,7 +5,7 @@ tap 4-ops
 until 1 / 4장
 wait 2
 key f8
-until PDF 로
+until 디자인·보기
 shot 01-commands
 tap 슬라이드
 shot 02-slides
