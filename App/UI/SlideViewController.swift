@@ -27,7 +27,8 @@ final class SlideViewController: EditorViewController {
     override func testGo(_ p: String) -> Bool { testPlace(p) }
     override func testValue(_ p: String) -> String? { testText(p) }
     var editor: (view: FlowView, model: TextEditorModel, target: TextTarget, dialect: DrawingDialect, box: UIView)?
-    var clip: XNode?
+    /// 복사하거나 오려 둔 개체들(그때의 모습 그대로).
+    var clip: (nodes: [XNode], links: [String: OfficePackage.Rel], part: String, cut: Bool, text: String)?
     var snapshot: (rev: Int, data: Data)?
     static var hangul = false
 
@@ -301,31 +302,34 @@ final class SlideViewController: EditorViewController {
     func slideMenu() {
         commitEditing()
         let i = index, n = deck.slides.count
-        var l: [(String, () -> Void)] = [("새 슬라이드 (Ctrl+M)", { self.newSlide() }), ("다른 레이아웃으로 새 슬라이드", {
-            self.choose("레이아웃", nil, self.deck.layouts(i).prefix(14).map { x in (x.name, { self.attempt { self.changed(try self.deck.addSlide(after: i, layout: x.part)) } }) })
-        }), ("이 슬라이드 복제", { self.attempt { self.changed(try self.deck.duplicateSlide(i)) } })]
-        if i > 0 { l.append(("앞으로 옮기기", { self.attempt { self.changed(try self.deck.moveSlide(i, by: -1)) } })) }
-        if i < n - 1 { l.append(("뒤로 옮기기", { self.attempt { self.changed(try self.deck.moveSlide(i, by: 1)) } })) }
-        if n > 1 { l.append(("이 슬라이드 지우기", { self.attempt { try self.deck.deleteSlide(i); self.changed(min(i, self.deck.slides.count - 1)) } })) }
-        l += memoMenuItems
-        choose("\(i + 1)번 슬라이드", nil, l)
+        func go(_ name: String) { runCommand("슬라이드", name) }
+        popMenu("\(i + 1)번 슬라이드", nil, [
+            MenuItem("붙이기", icon: "ic.ed.paste", hint: "Ctrl+V", enabled: canPaste) { self.paste() }, .line,
+            MenuItem("새 슬라이드", icon: "ic.fl.new", hint: "Ctrl+M") { self.newSlide() }, MenuItem("레이아웃 골라 넣기", hint: "▸") { go("레이아웃 골라 넣기") }, MenuItem("이 슬라이드 복제", icon: "ic.ed.copy") { go("슬라이드 복제") },
+            MenuItem("이 슬라이드 지우기", icon: "ic.ed.erase", enabled: n > 1) { go("슬라이드 지우기") }, MenuItem("앞으로 옮기기", enabled: i > 0) { go("앞으로 옮기기") }, MenuItem("뒤로 옮기기", enabled: i < n - 1) { go("뒤로 옮기기") }, .line,
+            MenuItem("레이아웃 바꾸기", hint: "▸") { go("이 슬라이드의 레이아웃 바꾸기") }, MenuItem("배경 색", icon: "ic.ob.fill") { self.runCommand("디자인·보기", "배경 색") }, MenuItem("발표할 때 숨기기", on: deck.isHidden(i)) { go("발표할 때 숨기기") }, MenuItem("슬라이드 노트") { go("슬라이드 노트") }, .line,
+        ] + memoRows + [MenuItem("여기부터 발표", icon: "ic.vw.fullscreen", hint: "F5") { self.play() }, MenuItem("모든 기능", icon: "ic.ap.menu", hint: "F8") { self.showCommands() }])
     }
     func newSlide() { commitEditing(); attempt { changed(try deck.addSlide(after: index)); if let k = shapes.firstIndex(where: { $0.editable }) { selection = k } } }
     func shapeMenu() {
         commitEditing()
         guard let k = selection else { return toast("개체를 먼저 고르십시오") }
-        let s = shapes[k], p = s.path
-        var l: [(String, () -> Void)] = []
-        if s.editable { l.append(("글 고치기", { self.edit(self.target(k)) })) }
-        l += memoMenuItems
-        if p.count == 1 {
-            l += [("방향키로 옮기기", { self.canvas.moving = true; self.refresh() }), ("크게", { self.scale(1.1) }), ("작게", { self.scale(1 / 1.1) }),
-                  ("맨 앞으로", { self.attempt { let q = try self.deck.reorder(self.index, p, front: true); self.changed(self.index, select: q) } }),
-                  ("맨 뒤로", { self.attempt { let q = try self.deck.reorder(self.index, p, front: false); self.changed(self.index, select: q) } }),
-                  ("복제 (Ctrl+D)", { self.duplicate() })]
-        }
-        l.append(("지우기", { self.remove() })); l.append(("모든 기능", { self.showCommands() }))
-        choose(s.title, s.text.isEmpty ? nil : String(s.text.prefix(60)), l)
+        let s = shapes[k], many = !more.isEmpty, top = s.path.count == 1
+        func go(_ name: String) -> () -> Void { { self.runCommand("개체", name) } }
+        var l: [MenuItem] = [MenuItem("오려 두기", icon: "ic.ed.cut", hint: "Ctrl+X", enabled: top) { self.copyShape(cut: true) }, MenuItem("복사", icon: "ic.ed.copy", hint: "Ctrl+C") { self.copyShape() },
+                             MenuItem("붙이기", icon: "ic.ed.paste", hint: "Ctrl+V", enabled: canPaste) { self.paste() }, MenuItem("복제", hint: "Ctrl+D", enabled: top) { self.duplicate() }, MenuItem("지우기", icon: "ic.ed.erase", hint: "Delete") { self.remove() }, .line]
+        if s.editable, !many { l.append(MenuItem("글 고치기", icon: "ic.st.edit", hint: "Enter") { self.edit(self.target(k)) }) }
+        if s.kind == .table || s.kind == .chart { l.append(MenuItem(s.kind == .table ? "표" : "차트", icon: "ic.tb.insert", hint: "▸") { self.submenu("표·차트") }) }
+        if s.kind == .picture { l += [MenuItem("그림 자르기", icon: "ic.ob.crop", go("그림 자르기")), MenuItem("그림 바꾸기", icon: "ic.ob.image", go("그림 바꾸기"))] }
+        if [.text, .picture, .line].contains(s.kind) { l.append(MenuItem("윤곽선 색", icon: "ic.ob.stroke", go("윤곽선 색"))) }
+        if s.kind == .text { l.insert(MenuItem("채우기 색", icon: "ic.ob.fill", go("채우기 색")), at: l.count - 1) }
+        l += [MenuItem("크기와 자리", icon: "ic.ob.props", enabled: top && !many, go("크기와 자리")), MenuItem("돌리기", icon: "ic.ob.rotate", hint: "▸", enabled: top, go("돌리기")),
+              MenuItem("방향키로 옮기기", enabled: top) { self.canvas.moving = true; self.refresh() }, .line,
+              MenuItem("맨 앞으로", icon: "ic.ob.order", enabled: top, go("맨 앞으로")), MenuItem("맨 뒤로", enabled: top, go("맨 뒤로"))]
+        if many { l.append(MenuItem("묶기", icon: "ic.ob.group", hint: "Ctrl+G", go("묶기"))) }
+        if s.kind == .group { l.append(MenuItem("묶음 풀기", icon: "ic.ob.ungroup", go("묶음 풀기"))) }
+        l.append(.line); l += memoRows + [MenuItem("모든 기능", icon: "ic.ap.menu", hint: "F8") { self.showCommands() }]
+        popMenu(many ? "개체 \(more.count + 1)개" : s.title, nil, l)
     }
     func duplicate() {
         guard let k = selection, shapes[k].path.count == 1 else { return }
@@ -407,7 +411,7 @@ final class SlideViewController: EditorViewController {
             case "a": pickAll()
             case "g": sh ? run("풀기", keep: false) { if let o = one { try deck.ungroup(index, o.path) }; return nil } : run("묶기") { try deck.group(index, picked) }
             case "h": showCommands()
-            case "x": if let s = selection { AppClipboard.set(text: shapes[s].text); clip = deck.node(index, shapes[s].path); copied = nil; remove(); toast("오려 두었습니다") }
+            case "x": copyShape(cut: true)
             case "v": paste()
             case "b": apply(StylePatch(bold: !(style?.0.bold ?? false)))
             case "i": apply(StylePatch(italic: !(style?.0.italic ?? false)))
@@ -432,15 +436,33 @@ final class SlideViewController: EditorViewController {
         }
         return false
     }
-    func copyShape() { if let s = selection { AppClipboard.set(text: shapes[s].text); copied = (index, shapes[s].path); toast("복사했습니다") } }
-    var copied: (slide: Int, path: [Int])?
+    func copyShape(cut: Bool = false) {
+        let l = picked.filter { $0.path.count == 1 || picked.count == 1 }; guard !l.isEmpty else { return }
+        let t = l.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n")
+        AppClipboard.set(text: t)
+        clip = (l.sorted { $0.path.lexicographicallyPrecedes($1.path) }.compactMap { deck.node(index, $0.path) }, deck.links(index), deck.slides[index], cut, t)
+        if cut { remove() }
+        toast((l.count > 1 ? "\(l.count)개를 " : "") + (cut ? "오려 두었습니다" : "복사했습니다"))
+    }
+    var canPaste: Bool { clip != nil || !(AppClipboard.text ?? "").isEmpty }
     func paste() {
+        // 개체를 복사한 뒤에 글을 따로 복사했으면 그 글을 붙인다.
+        guard let c = clip, AppClipboard.text == c.text else {
+            clip = nil
+            if let t = AppClipboard.text, !t.isEmpty { add(.textBox); editor?.model.paste(t) } else { toast("붙일 것이 없습니다") }
+            return
+        }
+        let i = index, shift = c.part == deck.slides[i] && !c.cut
         attempt {
-            if let c = copied, deck.slides.indices.contains(c.slide), let n = deck.node(c.slide, c.path) {
-                let q = c.slide == index ? try deck.duplicate(index, c.path) : try deck.insert(index, n, from: c.slide)
-                changed(index, select: q)
-            } else if let n = clip { let q = try deck.insert(index, n, from: index); changed(index, select: q) }
-            else if let t = AppClipboard.text { add(.textBox); editor?.model.paste(t) }
+            var made: [[Int]] = []
+            try deck.edit(at: i) {
+                for n in c.nodes {
+                    let p = try deck.insert(i, n, links: c.links); made.append(p)
+                    if shift, let s = deck.shapes(i).first(where: { $0.path == p }) { var b = s.frame; b.x += 14; b.y += 14; try deck.setFrame(i, p, b, rotation: s.rotation) }
+                }
+            }
+            changed(i, select: made.first)
+            more = made.dropFirst().compactMap { p in shapes.firstIndex { $0.path == p } }; canvas.more = more
         }
     }
     var lastFind = ""
@@ -573,10 +595,32 @@ final class SlideViewController: EditorViewController {
     }
     override var contentPushStep: CGFloat { 450 }      // 한 칸이 한 장이라 넉넉히
     override func contentSecondary(_ p: CGPoint) {
+        let q = stage.convert(p, to: strip), c = stage.convert(p, to: canvas)
+        if strip.bounds.contains(q) { commitEditing(); if let i = strip.hit(q) { show(i) }; return slideMenu() }
+        // 글을 고치는 중이면 그 글의 메뉴(고른 글이 풀리지 않게).
+        if let e = editor, e.box.frame.contains(c) {
+            let f = e.view, v = canvas.convert(c, to: f); if !f.selectionContains(v) { f.pointerDown(v) }
+            popMenu("", nil, f.editItems + [.line, MenuItem("글꼴", icon: "ic.ch.font", hint: style?.0.font ?? "") { self.runCommand("글자", "글꼴") }, MenuItem("글자 크기", icon: "ic.ch.size", hint: Self.num(style?.0.size ?? 0)) { self.pickSize() },
+                MenuItem("글자 색", icon: "ic.ch.color") { self.pickColor(fill: false) }, MenuItem("글머리·번호·줄 간격", icon: "ic.pa.bullet", hint: "▸") { self.submenu("문단") }, .line, MenuItem("모든 기능", icon: "ic.ap.menu", hint: "F8") { self.showCommands() }])
+            return
+        }
         commitEditing()
-        let c = stage.convert(p, to: canvas), at = canvas.toSlide(c)
-        if !strip.frame.contains(p), let k = shapes.indices.reversed().first(where: { shapes[$0].path.count == 1 && shapes[$0].hit(at.x, at.y) }) { selection = k; shapeMenu() }
-        else { if let i = strip.hit(stage.convert(p, to: strip)) { show(i) }; slideMenu() }
+        let at = canvas.toSlide(c)
+        if let k = shapes.indices.reversed().first(where: { shapes[$0].path.count == 1 && shapes[$0].hit(at.x, at.y) }) {
+            // 여럿을 고른 채 그 가운데 하나를 누르면 묶음을 지킨다.
+            if k != selection, !more.contains(k) { more = []; canvas.more = []; selection = k }
+            shapeMenu()
+        } else { selection = nil; slideMenu() }
+    }
+    override func testPoint(_ p: String) -> CGPoint? {
+        if p == "빈곳" { return canvas.convert(CGPoint(x: canvas.page.maxX - 12, y: canvas.page.maxY - 12), to: nil) }
+        if p.hasPrefix("목록:"), let n = Int(p.dropFirst(3)) { return stride(from: CGFloat(6), to: strip.bounds.height, by: 10).map { CGPoint(x: strip.bounds.midX, y: $0 + 20) }.first { strip.hit($0) == n - 1 }.map { strip.convert($0, to: nil) } }
+        return nil
+    }
+    override var popAnchor: CGRect? {
+        if let e = editor { return e.view.caretInWindow }
+        guard canvas.window != nil, let o = one else { return nil }
+        return canvas.convert(canvas.toView(o.frame).intersection(canvas.bounds), to: nil)
     }
 }
 extension SlideCanvas: AutopilotReadable { var autopilotText: String { shapes.map { "\($0.title):\($0.text)" }.joined(separator: "\n") } }

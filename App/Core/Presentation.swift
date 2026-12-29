@@ -312,15 +312,19 @@ final class Presentation {
         }
     }
     /// 다른 장의 개체를 옮겨 온다. 그림·차트가 가리키는 부분은 이 장의 관계에 새로 이어 준다.
-    func insert(_ i: Int, _ n: XNode, from src: Int) throws -> [Int] {
-        let theirs = package.rels(slides[min(src, slides.count - 1)])
+    func insert(_ i: Int, _ n: XNode, from src: Int) throws -> [Int] { try insert(i, n, links: links(src)) }
+    /// 그 슬라이드가 쓰는 그림·링크 표. 오려 둔 개체는 원래 슬라이드가 바뀌거나 지워져도 이것으로 이어 붙인다.
+    func links(_ i: Int) -> [String: OfficePackage.Rel] { package.rels(slides[min(i, slides.count - 1)]) }
+    func insert(_ i: Int, _ n: XNode, links theirs: [String: OfficePackage.Rel]) throws -> [Int] {
+        let ours = links(i)
         var at = 0
         try edit(at: i) {
             var made: [String: String] = [:]
             func relink(_ x: XNode) throws -> XNode {
                 let c = x.with(children: try x.children.map(relink))
                 for (k, a) in c.attrs.enumerated() where a.name.hasPrefix("r:") && !a.value.isEmpty {
-                    guard src != i, let r = theirs[a.value] else { continue }
+                    guard let r = theirs[a.value] else { continue }
+                    if let o = ours[a.value], o.target == r.target, o.type == r.type { continue }
                     guard !r.external else { c.attrs[k].value = ""; continue }
                     if made[a.value] == nil { made[a.value] = try package.addRel(slides[i], type: r.type, target: r.target) }
                     c.attrs[k].value = made[a.value]!
