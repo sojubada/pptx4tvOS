@@ -319,7 +319,7 @@ final class SlideViewController: EditorViewController {
         var l: [MenuItem] = [MenuItem("오려 두기", icon: "ic.ed.cut", hint: "Ctrl+X", enabled: top) { self.copyShape(cut: true) }, MenuItem("복사", icon: "ic.ed.copy", hint: "Ctrl+C") { self.copyShape() },
                              MenuItem("붙이기", icon: "ic.ed.paste", hint: "Ctrl+V", enabled: canPaste) { self.paste() }, MenuItem("복제", hint: "Ctrl+D", enabled: top) { self.duplicate() }, MenuItem("지우기", icon: "ic.ed.erase", hint: "Delete") { self.remove() }, .line]
         if s.editable, !many { l.append(MenuItem("글 고치기", icon: "ic.st.edit", hint: "Enter") { self.edit(self.target(k)) }) }
-        if s.kind == .table || s.kind == .chart { l.append(MenuItem(s.kind == .table ? "표" : "차트", icon: "ic.tb.insert", hint: "▸") { self.submenu("표·차트") }) }
+        if s.kind == .table || s.kind == .chart { l.append(MenuItem(s.kind == .table ? "표" : "차트", icon: "ic.tb.insert", hint: "▸") { self.submenu("표·차트", usable: true) }) }
         if s.kind == .picture { l += [MenuItem("그림 자르기", icon: "ic.ob.crop", go("그림 자르기")), MenuItem("그림 바꾸기", icon: "ic.ob.image", go("그림 바꾸기"))] }
         if [.text, .picture, .line].contains(s.kind) { l.append(MenuItem("윤곽선 색", icon: "ic.ob.stroke", go("윤곽선 색"))) }
         if s.kind == .text { l.insert(MenuItem("채우기 색", icon: "ic.ob.fill", go("채우기 색")), at: l.count - 1) }
