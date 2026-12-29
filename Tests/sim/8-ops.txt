@@ -7,7 +7,6 @@ wait 2
 key f8
 until PDF 로
 shot 01-commands
-tap 슬라이드
 shot 02-slides
 key esc
 # 글자와 문단
